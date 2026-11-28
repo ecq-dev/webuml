@@ -1,0 +1,23 @@
+{
+  "id": "jp.ecq.webuml.markdown-table",
+  "name": "テーブル定義(Markdown)",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "WebUML",
+  "description": "テーブル定義を Markdown の表にします(プラグインの作り方の見本にもなります)",
+  "permissions": [],
+  "contributes": [
+    {
+      "target": "entity",
+      "id": "md",
+      "label": "Markdown",
+      "icon": "M3 5h18v14H3z M7 15V9l2.5 3L12 9v6 M16 9v6 M14 13l2 2 2-2"
+    },
+    {
+      "target": "diagram",
+      "id": "md-diagram",
+      "label": "この図のMarkdown定義"
+    }
+  ],
+  "code": "// テーブル定義を Markdown の表にします。run(input) が結果を返します。\nfunction esc(s) { return String(s || '').replace(/\\|/g, '\\\\|').replace(/\\n/g, ' ') }\nfunction table(e) {\n  var name = e.logicalName ? e.logicalName + ' (' + e.physicalName + ')' : e.physicalName\n  var rows = e.columns.map(function (c, i) {\n    var type = c.length ? c.type + '(' + c.length + ')' : c.type\n    return '| ' + (i + 1) + ' | ' + esc(c.logicalName) + ' | ' + esc(c.physicalName) + ' | ' + esc(type) + ' | ' + (c.pk ? '○' : '') + ' | ' + (c.notNull || c.pk ? '○' : '') + ' | ' + esc(c.comment) + ' |'\n  })\n  return ['## ' + name, e.comment ? '\\n' + e.comment : '', '', '| No | 論理名 | 物理名 | 型 | PK | NOT NULL | コメント |', '|---|---|---|---|---|---|---|'].concat(rows).join('\\n')\n}\nfunction run(input) {\n  var list = input.entities\n  if (!list.length) throw new Error('テーブルがありません')\n  return {\n    type: 'text',\n    title: list.length === 1 ? list[0].physicalName : list.length + '個のテーブル',\n    language: 'markdown',\n    text: list.map(table).join('\\n\\n') + '\\n',\n    filename: (list.length === 1 ? list[0].physicalName : input.project.name || 'tables') + '.md'\n  }\n}\n"
+}

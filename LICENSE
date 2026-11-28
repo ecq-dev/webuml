@@ -1,0 +1,115 @@
+WebUML License (source-available) / WebUML 利用許諾条件
+
+Copyright (c) 2026 ECQ.JP. All Rights Reserved.
+
+------------------------------------------------------------------------
+日本語 (Japanese)
+------------------------------------------------------------------------
+
+本条件は、ECQ.JP (以下「権利者」) が提供する WebUML のソースコード、
+ビルド成果物、画像、文書その他一切 (以下「本ソフトウェア」) に適用されます。
+本ソフトウェアは、ソースコードを公開していますが、オープンソースではありません。
+
+1. 無償で利用できる範囲(未改修のまま、アプリとして利用する場合)
+   本ソフトウェアを改修せずに、アプリとして利用する場合は、個人・法人を
+   問わず、無償で利用できます。業務での利用 (社内の設計書作成、顧客への
+   納品物の作成など) も自由です。ただし、再配布と販売はできません (3 項)。
+2. ソースコードの改修(改造)
+   ソースコードを入手し、改修 (改造) することは、個人としての利用、または
+   非営利の目的に限り、認めます。改修したものを、業務で利用すること、
+   商用で利用すること、販売することはできません。
+   GitHub 上での閲覧、複製 (clone)、フォーク、および改修内容の提案
+   (プルリクエスト) は、上記の目的の範囲で認めます。提案された内容は、
+   権利者が、本ソフトウェアに無償で取り込み、利用できるものとします。
+   上記以外の目的での改修には、権利者の書面による事前の許可が必要です。
+3. 禁止事項
+   権利者の書面による事前の許可なく、次の行為をしてはなりません。
+   (1) 本ソフトウェア (改修したものを含む) の販売、貸与、有償サービスへの
+       組み込み、および商用での利用
+   (2) 改修したものの、業務での利用
+   (3) 本ソフトウェアの全部または一部の再配布、再公開
+       (他のサイトやサーバーでの公開、パッケージやアプリとしての配布、
+       ミラーリングを含む。2 項に定める GitHub 上での扱いを除く)
+   (4) 著作権表示、本条件、ライセンス表示の削除や改変
+   (5) 本ソフトウェアを利用した第三者への不正なアクセスや、サービスの
+       運営を妨げる行為
+   ただし、ブラウザーでの通常の表示・動作に必要な一時的な複製、および
+   法令が認める範囲の行為は妨げません。
+   利用者が作成したデータ (図、プロジェクトファイル、書き出したコード・
+   画像) の権利は、利用者に帰属します。権利者は主張しません。
+4. 第三者のソフトウェア
+   本ソフトウェアには React、@xyflow/react など第三者のオープンソース
+   ソフトウェアが含まれます。それらにはそれぞれのライセンスが適用され、
+   本条件は適用されません。
+5. 無保証
+   本ソフトウェアは現状のまま提供され、明示・黙示を問わず、商品性、
+   特定目的への適合性、権利を侵害しないことを含め、いかなる保証もしません。
+6. 責任の制限
+   本ソフトウェアの利用または利用できないことから生じた損害 (データの
+   消失を含む) について、権利者は、法令で認められる最大限の範囲で責任を
+   負いません。重要なデータは、利用者が書き出して保管してください。
+7. 解除
+   本条件に違反した場合、許諾は直ちに終了します。
+8. 準拠法と管轄
+   本条件は日本法に準拠し、本ソフトウェアに関する紛争は、さいたま地方
+   裁判所を第一審の専属的合意管轄裁判所とします。
+9. 連絡先
+   許可の申請やお問い合わせ: info@ecq.jp
+
+------------------------------------------------------------------------
+English
+------------------------------------------------------------------------
+
+These terms apply to the source code, build output, images, documents and
+all other materials of WebUML provided by ECQ.JP (the "Licensor"), together
+the "Software". The source code is published, but the Software is NOT open source.
+
+1. Free use (the unmodified Software, used as an app)
+   You may use the Software, unmodified, as an app free of charge, as an
+   individual or an organization. Business use, such as producing internal
+   design documents or deliverables for clients, is permitted. You may not
+   redistribute or sell it (see 3).
+2. Modifying the source code
+   You may obtain and modify the source code only for personal use or
+   non-commercial purposes. You may not use a modified version for business,
+   use it commercially, or sell it.
+   Viewing, cloning and forking on GitHub, and proposing changes (pull
+   requests), are permitted within those purposes. A change you propose may
+   be incorporated into the Software and used by the Licensor free of charge.
+   Modifying for any other purpose requires the Licensor's prior written
+   permission.
+3. Prohibited without the Licensor's prior written permission
+   (1) Selling, renting or lending the Software (including a modified
+       version), bundling it into a paid service, or using it commercially.
+   (2) Using a modified version for business.
+   (3) Redistributing or republishing all or part of the Software, including
+       hosting it on another site or server, distributing it as a package or
+       app, or mirroring it (except what 2 allows on GitHub).
+   (4) Removing or altering copyright notices, these terms or license
+       notices.
+   (5) Using the Software to gain unauthorized access to third parties or to
+       interfere with the operation of the service.
+   Temporary copies necessary for normal display and operation in a web
+   browser, and acts permitted by applicable law, are not restricted.
+   You own the data you create with the Software (diagrams, project files,
+   and exported code or images). The Licensor makes no claim to it.
+4. Third-party software
+   The Software includes third-party open source software such as React and
+   @xyflow/react. Each is governed by its own license, not by these terms.
+5. No warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+   NON-INFRINGEMENT.
+6. Limitation of liability
+   TO THE MAXIMUM EXTENT PERMITTED BY LAW, THE LICENSOR IS NOT LIABLE FOR ANY
+   DAMAGES (INCLUDING DATA LOSS) ARISING FROM THE USE OF OR INABILITY TO USE
+   THE SOFTWARE. Please export and keep important data yourself.
+7. Termination
+   Your permission ends automatically if you breach these terms.
+8. Governing law
+   These terms are governed by the laws of Japan. The Saitama District Court
+   has exclusive jurisdiction in the first instance.
+9. Contact
+   Permission requests and questions: info@ecq.jp
+
+If the Japanese and English texts differ, the Japanese text prevails.

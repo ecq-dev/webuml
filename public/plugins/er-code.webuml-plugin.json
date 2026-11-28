@@ -1,0 +1,64 @@
+{
+  "id": "jp.ecq.webuml.er-code",
+  "name": "ER図のコード(PlantUML / Mermaid)",
+  "version": "1.0.1",
+  "apiVersion": 1,
+  "description": "ER図、または選んだテーブルを、PlantUML か Mermaid のコードにします。関連線も含めて出力し、コピーやダウンロードができます",
+  "author": "WebUML",
+  "permissions": [],
+  "contributes": [
+    {
+      "target": "entity",
+      "id": "code-plantuml",
+      "label": "PlantUML",
+      "icon": "M3 5h6v5H3z M15 14h6v5h-6z M9 7.5h3v9h3"
+    },
+    {
+      "target": "entity",
+      "id": "code-mermaid",
+      "label": "Mermaid",
+      "icon": "M3 5h6v5H3z M15 14h6v5h-6z M9 7.5h3v9h3"
+    },
+    {
+      "target": "diagram",
+      "id": "diagram-code",
+      "label": "この図のPlantUML / Mermaid",
+      "icon": "M3 5h6v5H3z M15 14h6v5h-6z M9 7.5h3v9h3",
+      "options": [
+        {
+          "id": "format",
+          "label": "形式",
+          "choices": [
+            {
+              "value": "plantuml",
+              "label": "PlantUML"
+            },
+            {
+              "value": "mermaid",
+              "label": "Mermaid"
+            }
+          ]
+        },
+        {
+          "id": "names",
+          "label": "名前",
+          "choices": [
+            {
+              "value": "both",
+              "label": "論理名と物理名"
+            },
+            {
+              "value": "logical",
+              "label": "論理名"
+            },
+            {
+              "value": "physical",
+              "label": "物理名"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "code": "// ER diagram as PlantUML / Mermaid code. Runs in the plugin sandbox: plain JavaScript, no access to the app.\nvar END = {\n  plantuml: { one: ['||', '||'], 'zero-one': ['|o', 'o|'], 'one-many': ['}|', '|{'], many: ['}o', 'o{'] },\n  mermaid: { one: ['||', '||'], 'zero-one': ['|o', 'o|'], 'one-many': ['}|', '|{'], many: ['}o', 'o{'] },\n}\nvar CARD = { '1-1': ['one', 'one'], '1-n': ['one', 'many'], 'n-1': ['many', 'one'], 'n-n': ['many', 'many'] }\n\nfunction oneLine(s) {\n  return String(s || '').replace(/\\s*\\n\\s*/g, ' ').trim()\n}\nfunction slug(raw, used, fallback) {\n  var base = String(raw || '').trim().replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || fallback\n  if (/^\\d/.test(base)) base = 'e_' + base\n  var alias = base\n  for (var i = 2; used[alias]; i++) alias = base + '_' + i\n  used[alias] = true\n  return alias\n}\nfunction title(logical, physical, mode) {\n  if (mode === 'physical') return physical || logical\n  if (mode === 'logical') return logical || physical\n  var main = logical || physical\n  return logical && physical ? main + ' (' + physical + ')' : main\n}\nfunction typeOf(c) {\n  return c.length ? c.type + '(' + c.length + ')' : c.type\n}\nfunction ends(r) {\n  var c = CARD[r.type] || ['one', 'many']\n  return [r.fromKind || c[0], r.toKind || c[1]]\n}\n// A foreign key that is not part of the child's primary key is drawn dotted, as on the board.\nfunction dotted(r, byId) {\n  var child = byId[r.to.id]\n  var fk = child && (child.foreignKeys || []).filter(function (k) { return k.ref.table === r.from.physicalName })[0]\n  return !!fk && !fk.identifying\n}\n\nfunction plantuml(entities, relations, mode, byId) {\n  var used = {}, alias = {}\n  entities.forEach(function (e) { alias[e.id] = slug(e.physicalName || e.logicalName, used, 'entity') })\n  var out = ['@startuml', 'hide circle', 'skinparam linetype ortho', '']\n  entities.forEach(function (e) {\n    var a = alias[e.id]\n    var st = e.kind === 'view' ? ' <<view>>' : ''\n    out.push('entity \"' + oneLine(title(e.logicalName, e.physicalName, mode)).replace(/\"/g, '\\\\\"') + '\" as ' + a + st + ' {')\n    var field = function (c) {\n      return (c.notNull || c.pk ? '*' : '') + oneLine(title(c.logicalName, c.physicalName, mode)) + ' : ' + oneLine(typeOf(c)) + (c.fk ? ' <<FK>>' : '')\n    }\n    var pks = e.columns.filter(function (c) { return c.pk })\n    var rest = e.columns.filter(function (c) { return !c.pk })\n    pks.forEach(function (c) { out.push('  ' + field(c)) })\n    if (pks.length && rest.length) out.push('  --')\n    rest.forEach(function (c) { out.push('  ' + field(c)) })\n    out.push('}')\n    if ((e.comment || '').trim()) {\n      out.push('note bottom of ' + a)\n      e.comment.trim().split('\\n').forEach(function (l) { out.push('  ' + l) })\n      out.push('end note')\n    }\n    out.push('')\n  })\n  relations.forEach(function (r) {\n    var k = ends(r), l = oneLine(r.label)\n    out.push(alias[r.from.id] + ' ' + END.plantuml[k[0]][0] + (dotted(r, byId) ? '..' : '--') + END.plantuml[k[1]][1] + ' ' + alias[r.to.id] + (l ? ' : ' + l : ''))\n  })\n  out.push('@enduml')\n  return out.join('\\n')\n}\n\nfunction mermaid(entities, relations, mode, byId) {\n  var q = function (s) { return oneLine(s).replace(/\"/g, \"'\") }\n  var used = {}, alias = {}\n  entities.forEach(function (e) { alias[e.id] = slug(e.physicalName || e.logicalName, used, 'entity') })\n  var out = ['erDiagram']\n  entities.forEach(function (e) {\n    out.push('  ' + alias[e.id] + '[\"' + q(title(e.logicalName, e.physicalName, mode)) + (e.kind === 'view' ? ' (view)' : '') + '\"] {')\n    var names = {}\n    e.columns.forEach(function (c) {\n      var keys = []\n      if (c.pk) keys.push('PK')\n      if (c.fk) keys.push('FK')\n      if (c.unique) keys.push('UK')\n      var t = (c.type || 'TYPE').trim().replace(/[^A-Za-z0-9_\\-()\\[\\]]+/g, '_') + (c.length ? '(' + c.length.replace(/[, ]+/g, '_') + ')' : '')\n      if (!/^[A-Za-z]/.test(t)) t = 'T_' + t\n      var notes = []\n      if (c.logicalName && mode !== 'physical' && c.logicalName !== c.physicalName) notes.push(c.logicalName)\n      if (c.comment) notes.push(c.comment)\n      out.push('    ' + t + ' ' + slug(c.physicalName || c.logicalName, names, 'col') + (keys.length ? ' ' + keys.join(', ') : '') + (notes.length ? ' \"' + q(notes.join(' / ')) + '\"' : ''))\n    })\n    out.push('  }')\n  })\n  relations.forEach(function (r) {\n    var k = ends(r)\n    out.push('  ' + alias[r.from.id] + ' ' + END.mermaid[k[0]][0] + (dotted(r, byId) ? '..' : '--') + END.mermaid[k[1]][1] + ' ' + alias[r.to.id] + ' : \"' + q(r.label) + '\"')\n  })\n  return out.join('\\n')\n}\n\nfunction run(input) {\n  var o = input.options || {}\n  // The table bubble has one action per format (it takes no choices); the diagram action asks.\n  var format = (o.format || '') === 'mermaid' || input.action === 'code-mermaid' ? 'mermaid' : 'plantuml'\n  var mode = o.names === 'logical' || o.names === 'physical' ? o.names : 'both'\n  var entities = input.entities\n  if (!entities.length) throw new Error('テーブルがありません')\n  var byId = {}\n  entities.forEach(function (e) { byId[e.id] = e })\n  // Each line is listed by both of its tables; keep it once, and only when both ends are in the set.\n  var seen = {}, relations = []\n  entities.forEach(function (e) {\n    e.relations.forEach(function (r) {\n      if (seen[r.id] || !byId[r.from.id] || !byId[r.to.id]) return\n      seen[r.id] = true\n      relations.push(r)\n    })\n  })\n  var base = input.diagram ? input.diagram.name : input.project.name\n  return {\n    type: 'text',\n    title: format === 'mermaid' ? 'Mermaid' : 'PlantUML',\n    language: format === 'mermaid' ? 'mermaid' : 'plantuml',\n    filename: base + (format === 'mermaid' ? '.mmd' : '.puml'),\n    text: (format === 'mermaid' ? mermaid : plantuml)(entities, relations, mode, byId),\n  }\n}\n"
+}

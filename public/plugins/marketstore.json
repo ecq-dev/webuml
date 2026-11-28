@@ -1,0 +1,76 @@
+{
+  "name": "WebUML プラグインマーケットストア",
+  "plugins": [
+    {
+      "id": "jp.ecq.webuml.ddl-postgres",
+      "name": "PostgreSQL DDL",
+      "version": "1.0.0",
+      "author": "WebUML",
+      "description": "テーブルから PostgreSQL の CREATE TABLE 文などを作ります",
+      "targets": [
+        "entity",
+        "column",
+        "diagram"
+      ],
+      "file": "ddl-postgres.webuml-plugin.json"
+    },
+    {
+      "id": "jp.ecq.webuml.import-postgres",
+      "name": "PostgreSQL取り込み",
+      "version": "1.0.0",
+      "author": "WebUML",
+      "description": "pg_dump が出力したプレーンSQL(テーブル定義)を読み込み、差分を確認してから反映します。ファイルはこのブラウザ内で処理され、送信されません",
+      "targets": [
+        "diagram"
+      ],
+      "file": "import-postgres.webuml-plugin.json"
+    },
+    {
+      "id": "jp.ecq.webuml.excel-spec",
+      "name": "Excelテーブル定義書",
+      "version": "1.0.0",
+      "author": "WebUML",
+      "description": "選んだテーブル、ER図、プロジェクトのテーブルを、Excel(.xlsx)のテーブル定義書にします。一覧シートと、テーブルごとのシート(カラム、外部キー、インデックス)を出力します",
+      "targets": [
+        "entity",
+        "diagram"
+      ],
+      "file": "excel-spec.webuml-plugin.json"
+    },
+    {
+      "id": "jp.ecq.webuml.migration-sql",
+      "name": "DB差分反映SQL",
+      "version": "1.0.0",
+      "author": "WebUML",
+      "description": "改修前の .webuml ファイルと今のプロジェクトを比べて、DBを最新にする SQL を作ります(テーブル・VIEW・シーケンス)。SQL / Flyway / Liquibase、PostgreSQL / Oracle / MySQL / SQLite に対応",
+      "targets": [
+        "diagram"
+      ],
+      "file": "migration-sql.webuml-plugin.json"
+    },
+    {
+      "id": "jp.ecq.webuml.er-code",
+      "name": "ER図のコード(PlantUML / Mermaid)",
+      "version": "1.0.1",
+      "author": "WebUML",
+      "description": "ER図、または選んだテーブルを、PlantUML か Mermaid のコードにします。関連線も含めて出力し、コピーやダウンロードができます",
+      "targets": [
+        "entity",
+        "diagram"
+      ],
+      "file": "er-code.webuml-plugin.json"
+    },
+    {
+      "id": "jp.ecq.webuml.markdown-table",
+      "name": "テーブル定義(Markdown)",
+      "version": "1.0.0",
+      "author": "WebUML",
+      "description": "テーブル定義を Markdown の表にします(プラグインの作り方の見本にもなります)",
+      "targets": [
+        "entity",
+        "diagram"
+      ],
+      "file": "markdown-table.webuml-plugin.json"
+    }
+  ]
+}
