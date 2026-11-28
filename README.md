@@ -1,64 +1,66 @@
 # WebUML
 
-ER図・クラス図・シーケンス図・マインドマップなど、**28種類の図**を描く、ブラウザの図エディタです。AIと一緒に設計を進め、世界標準の図で「見える化」します。
+**English** | [日本語](README.ja.md)
 
-- **使う(インストール不要)**: https://www.ecq.jp/webuml/app/
-- **紹介ページ**: https://www.ecq.jp/webuml/
-- **Chrome 拡張機能**: [Chrome ウェブストア](https://chromewebstore.google.com/detail/webuml/mdfangbmaioiahklnjoocofnbppbjfkf)
+A browser-based diagram editor with **28 diagram types**: ER, class, sequence, mind map and more. Work with AI on your design and make it visible in standard diagrams such as UML.
 
-*WebUML is a browser-based diagram editor with 28 diagram types (ER, class, sequence, mind map and more). Your data stays in your browser; server sync and AI chat are optional.*
+- **Use it now (no installation)**: https://www.ecq.jp/webuml/app/
+- **Introduction page**: https://www.ecq.jp/webuml/
+- **Chrome extension**: [Chrome Web Store](https://chromewebstore.google.com/detail/webuml/mdfangbmaioiahklnjoocofnbppbjfkf)
 
-## ER図: PK・FK・関係を、そのまま
+Your data stays in your browser. Server sync and AI chat are optional.
 
-テーブルとカラム(PK / FK / UQ / NOT NULL / AI)、リレーション(1対1・1対N・N対M)を描けます。論理名・物理名の切り替え、カラムごとの色、メモ、PostgreSQL の `pg_dump` からの取り込み、DDL とテーブル定義書(Excel)の出力に対応します。つまみから別のテーブルへ線を引くと、関係ができます。FK キーは、カラムの対応を選んで設定できます。
+## ER diagrams: PK, FK and relations at a glance
 
-![ER図](docs/img/er.jpg)
+Draw tables and columns (PK / FK / UQ / NOT NULL / AI) and relations (1:1, 1:N, N:M). Switch between logical and physical names, color each column, add notes, import a PostgreSQL `pg_dump`, and export DDL and table specifications (Excel). Drag from a handle to another table to create a relation; choose the column mapping to set a foreign key.
 
-## 28種類の図
+![ER diagram](docs/img/er.jpg)
 
-データ設計、クラス設計、処理の流れ、システム構造など、設計の場面に合わせて、図の種類を選べます。UML・SysML・業務設計用の図(ER図、業務フロー図など)・マインドマップがあります。
+## 28 diagram types
 
-| クラス図 | シーケンス図 |
+Pick the diagram that fits the job: data design, class design, processing flow, system structure. UML, SysML, business-design diagrams (ER, business flow, etc.) and mind maps are included.
+
+| Class diagram | Sequence diagram |
 | --- | --- |
-| ![クラス図](docs/img/class.jpg) | ![シーケンス図](docs/img/sequence.jpg) |
+| ![Class diagram](docs/img/class.jpg) | ![Sequence diagram](docs/img/sequence.jpg) |
 
-| ユースケース図 | システム構成図 |
+| Use case diagram | System configuration diagram |
 | --- | --- |
-| ![ユースケース図](docs/img/usecase.jpg) | ![システム構成図](docs/img/network.jpg) |
+| ![Use case diagram](docs/img/usecase.jpg) | ![System configuration diagram](docs/img/network.jpg) |
 
-| マインドマップ | AIと一緒に設計 |
+| Mind map | Design with AI |
 | --- | --- |
-| ![マインドマップ](docs/img/mindmap.jpg) | ![AIチャット](docs/img/ai.jpg) |
+| ![Mind map](docs/img/mindmap.jpg) | ![AI chat](docs/img/ai.jpg) |
 
-## 特長
+## Features
 
-- **とにかく使いやすい**: 部品を1回選ぶと、よく使う操作がアイコンで出ます。数字キーでも実行できます(1 編集・2 色・3 複製・4 削除・5 メモ)。ダブルクリックで編集、つまみから別の部品へ引けば線がつながります。どの図も同じ操作です。
-- **色と詳細を、1つずつ**: どの部品にも色を付けられます。部品ごと・図ごとに、Markdown で詳細設計を書けます(F2)。
-- **図をまたいで、同じものを使う**: ER図のテーブルやクラス図のクラスは、複数の図に置けます。1つを直せば、置いたすべての図に反映されます。
-- **AI と一緒に設計**: ご自身の API キーで、アプリの中から、会話しながら図を描けます。キーは、ブラウザの中にだけ保存されます。
-- **ローカルなら、データは端末の中だけ**: 作った図は、ブラウザの中にだけ保存されます。外部へ送信せず、アカウント登録も不要です。オフラインでも使えます。
-- **コミットとブランチ**: 変更をコミットして、履歴から戻せます。別案をブランチに切り出して、マージで取り込めます(端末内だけでも使えます)。
-- **多彩な出力**: PNG・SVG・PDF の画像、PlantUML・Mermaid・SysML v2・Markdown のテキスト、Excel、DDL に書き出せます。
-- **プロジェクトは JSON ファイル**: 保存形式はテキスト(`.webuml`)です。Git で管理しやすく、差分も確認できます。
-- **PC・iPad・タッチ操作に最適化**、**日本語・English・中文に対応**、**PWA としてインストール可能**。
+- **Easy to use**: select an item once and its common actions appear as icons; number keys run them too (1 edit, 2 color, 3 duplicate, 4 delete, 5 note). Double-click to edit; drag from a handle to another item to connect. Every diagram works the same way.
+- **Color and details, item by item**: color any item, and write detailed design in Markdown per item or per diagram (F2).
+- **Reuse across diagrams**: ER tables and class-diagram classes can be placed in several diagrams. Fix one, and every diagram that uses it follows.
+- **Design with AI**: chat from inside the app with your own API key. The key is stored only in your browser.
+- **Local means on your device only**: your diagrams are saved only in your browser. Nothing is sent out, no account is needed, and it works offline.
+- **Commits and branches**: commit changes and restore from history. Split an alternative into a branch and merge it back (works on your device alone, too).
+- **Rich output**: PNG, SVG and PDF images; PlantUML, Mermaid, SysML v2 and Markdown text; Excel; DDL.
+- **Projects are JSON files**: the `.webuml` format is plain text, easy to manage in Git and to diff.
+- Optimized for **PC, iPad and touch**; **Japanese, English and Chinese**; installable as a **PWA**.
 
-## 開発 (Development)
+## Development
 
-React 19 + TypeScript + Vite + @xyflow/react。
+React 19 + TypeScript + Vite + @xyflow/react.
 
 ```sh
 npm install
-npm run dev        # 開発サーバー(http://localhost:5173/)
-npm test           # テスト
-npm run build      # 本番ビルド(dist/)
+npm run dev        # dev server (http://localhost:5173/)
+npm test           # tests
+npm run build      # production build (dist/)
 ```
 
-サーバー(共有・同期用)と管理画面は、このリポジトリには含みません。アプリは、サーバーなしでも、すべて動きます。
+The server (sharing and sync) and the admin console are not part of this repository. The app works fully without a server.
 
-## ライセンス (License)
+## License
 
-- 未改修のままアプリとして利用する場合: 個人利用・法人(業務)利用ともに無料です(再配布・販売は禁止)。
-- ソースコードの改修(改造): 個人・非営利目的に限り可能です。改修したものの業務利用・商用利用・販売は禁止です。
-- 詳細は [LICENSE](./LICENSE) を参照してください。オープンソースではありません。
+- **Unmodified use as an app**: free for both personal and corporate (business) use. Redistribution and sale are prohibited.
+- **Modifying the source code**: allowed for personal, non-commercial purposes only. Business use, commercial use and sale of modified versions are prohibited.
+- See [LICENSE](./LICENSE) for details. This is not open source.
 
 © 2026 ECQ.JP. All Rights Reserved.
