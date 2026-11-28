@@ -19,6 +19,8 @@ ER図・クラス図・シーケンス図・マインドマップなど、**28�
 
 設計者Aはノートパソコン、設計者BはiPadとペンで参加。そこにAIも加わり、複数の人とAIが、同じUML図を同時に編集しながら、協力して設計を進められます。
 
+![複数の設計者とAIが、同じUML図を同時に編集しているイメージ図](docs/img/team.png)
+
 - **使う(インストール不要)**: https://www.ecq.jp/webuml/app/
 - **紹介ページ**: https://www.ecq.jp/webuml/
 - **Chrome 拡張機能**: [Chrome ウェブストア](https://chromewebstore.google.com/detail/webuml/mdfangbmaioiahklnjoocofnbppbjfkf)

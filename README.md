@@ -19,6 +19,8 @@ Tell it what you want to build in everyday words. The AI asks questions, organiz
 
 Designer A joins on a laptop and designer B on an iPad with a pen. The AI joins too, and several people and the AI edit the same UML diagram at the same time and design together.
 
+![Illustration: several designers and the AI editing the same UML diagram at the same time (the text in the image is Japanese)](docs/img/team.png)
+
 - **Use it now (no installation)**: https://www.ecq.jp/webuml/app/
 - **Introduction page**: https://www.ecq.jp/webuml/
 - **Chrome extension**: [Chrome Web Store](https://chromewebstore.google.com/detail/webuml/mdfangbmaioiahklnjoocofnbppbjfkf)
