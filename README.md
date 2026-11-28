@@ -2,7 +2,22 @@
 
 **English** | [日本語](README.ja.md)
 
-A browser-based diagram editor with **28 diagram types**: ER, class, sequence, mind map and more. Work with AI on your design and make it visible in standard diagrams such as UML.
+Designing by hand takes time. But leaving it all to AI hides what is inside, and the result drifts away from the requirements.
+
+**WebUML is a browser-based diagram editor for developing together with AI: it makes the AI's design visible in world-standard diagrams such as UML.**
+Works offline when used locally. Use a server to edit together as a team.
+
+The source code is published on GitHub. Used unmodified as an app: free for both personal use and corporate (business) use (no redistribution or sale).
+
+🆓 Free, business use OK　／　🤖 Automatic design with AI　／　👥 Team editing　／　🔒 Nothing sent out when used locally　／　📱 iPad and touch support　／　🌐 Multilingual
+
+Draw **28 diagram types**: ER, class, sequence, mind map and more.
+
+## Make the AI's design visible in world-standard diagrams
+
+Tell it what you want to build in everyday words. The AI asks questions, organizes the requirements and draws the diagrams. Because you can see the contents, you notice any mismatch and fix it right away by chat. Use the AI inside the app (your own API key) or from your own AI app (MCP).
+
+Designer A joins on a laptop and designer B on an iPad with a pen. The AI joins too, and several people and the AI edit the same UML diagram at the same time and design together.
 
 - **Use it now (no installation)**: https://www.ecq.jp/webuml/app/
 - **Introduction page**: https://www.ecq.jp/webuml/
