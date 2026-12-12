@@ -36,13 +36,16 @@ import {
 import { FLOW_DEFAULTS, FlowBackdrop, viewportProps } from './flowDefaults'
 import { isNoteNode, moveNotes, newLinkNote, newNote, noteIdOf, noteNode, noteNodeId, NoteBubble, pruneNotes, useNoteActions } from './notes'
 import { IconBar, type IconItem } from './IconBar'
+import { HOLD_ICONS, HoldBar, PaneHoldBar, useHold } from './hold'
 import { EdgeGrips, type EdgeEnd } from './EdgeGrips'
 import { useAlignItems } from './align'
 import { tr } from '../i18n'
 import { uid } from '../util'
 import { FIND_ICON } from '../Tools'
 import { AddButton, emptyHint, FindButton, ItemPicker } from './ItemPicker'
-import type { Diagram, Project } from '../types'
+import type { Diagram, LineLook, LineShape, Project } from '../types'
+import { LINE_SHAPES, SHAPE_ICON, SHAPE_LABEL, shapeOf } from './linePath'
+import { withBend, withPoints, type LookData } from './BendHandle'
 import type { BoardProps } from '../diagrams/types'
 
 // The board of a diagram made of boxes joined by arrows (class diagram, activity diagram, ...): selection, dragging,
@@ -67,7 +70,8 @@ export interface GraphGrow<N> {
   // When the spot is taken, the new box moves on by this much until it is free.
   step: Point
   // The arrow runs from the selected box to the new one (`out`) or the other way (`in`); `how` is passed to makeEdge.
-  arrow: 'out' | 'in'
+  // (`none`: no arrow, the new box only lies beside it.)
+  arrow: 'out' | 'in' | 'none'
   how?: string
 }
 
@@ -138,6 +142,10 @@ export interface GraphContainers<N> {
 export interface GraphSpec<N extends GraphNode, E extends GraphEdge, F extends GraphFrame = GraphFrame> {
   frames?: GraphFrames<N, F>
   containers?: GraphContainers<N>
+  // Where a box that was dragged comes to rest, besides where it was dropped (a commit snaps to the line of its branch).
+  settle?: (n: N, all: N[]) => Partial<N>
+  // The diagram a double click on this box goes to (when it has one; otherwise the double click opens the editor).
+  opens?: (n: N) => string | undefined
   // Where the diagram keeps its boxes and arrows (keys of the diagram object).
   nodesKey: string
   edgesKey: string
@@ -163,7 +171,7 @@ export interface GraphSpec<N extends GraphNode, E extends GraphEdge, F extends G
     },
   ) => Node
   // `index` is the place of the arrow among all arrows.
-  rfEdge: (e: E, from: N, to: N, selected: boolean, index: number, diagram: Diagram, edit: (fn: (d: any) => any) => void) => Edge
+  rfEdge: (e: E, from: N, to: N, selected: boolean, index: number, diagram: Diagram, edit: (fn: (d: any) => any, key?: string) => void) => Edge
   // Whether an arrow may start and end at the same box.
   selfLoops?: boolean
   // Boxes kept out of sight (they stay in the data); the arrows and memo lines that touch them go too.
@@ -206,6 +214,9 @@ export interface GraphSpec<N extends GraphNode, E extends GraphEdge, F extends G
   afterData?: (before: any, after: any) => any
   // Kinds of arrow to switch between from the icons that show when arrows are chosen (e.g. sync / async / return).
   edgeKinds?: { key: string; label: string; icon: string; patch: Partial<E> }[]
+  // The lines can be straight, curved or right-angled (chosen per line from its icons), and bent with the handle in the middle of a chosen one.
+  // The edge component reads `data.look` (see BendHandle.tsx); the arrows keep `shape`, `curveBend` and `elbowBend` (LineLook).
+  lineShapes?: boolean
   // The icons of the add menu on an empty spot, and those beside a selected box.
   paneKinds: { kind: string; label: string; icon: string }[]
   grows: (n: N) => GraphGrow<N>[]
@@ -213,7 +224,11 @@ export interface GraphSpec<N extends GraphNode, E extends GraphEdge, F extends G
   // Icons for several chosen boxes together (beside removing them).
   groupActions?: (ids: string[], o: { diagram: any; edit: (fn: (d: any) => any) => void }) => { key: string; label: string; icon: string; run: () => void }[]
   // The box's own icons, right after 編集 (a class's 属性を追加 / 操作を追加).
-  actions?: (n: N, o: { diagram: any; edit: (fn: (d: any) => any) => void }) => { key: string; label: string; icon: string; run: () => void }[]
+  // `project` / `commit` / `openDiagram` are for an icon that adds a diagram or goes to one.
+  actions?: (
+    n: N,
+    o: { diagram: any; edit: (fn: (d: any) => any) => void; project: Project; commit: (fn: (p: Project) => Project, key?: string) => void; openDiagram: (id: string) => void },
+  ) => { key: string; label: string; icon: string; run: () => void }[]
   // What differs in the copy made by 複製 (a class gets another name and new member ids); the copy has a new id and lies beside the original.
   // The Markdown written on a box (the detailed design) stays with the original.
   copyOf?: (n: N, o: { existing: N[] }) => Partial<N>
@@ -297,7 +312,12 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
     useEffect(() => {
       if (sel && edgeGroupRef.current.size && Date.now() - marqueeAt.current > 500) setEdgeGroup(new Set())
     }, [sel])
-    const { quick, setQuick, openAt: openQuick, openAbove, openOver, openMiddle } = useQuick<NonNullable<Quick>['kind']>(stage)
+    const { quick, setQuick, openAt: openQuick, openAbove, openOver, openMiddle, middle } = useQuick<NonNullable<Quick>['kind']>(stage)
+    // A press held on an object opens a bar of its own (deleting it for good), apart from the icons one tap shows.
+    const { hold, setHold, openOn, handlers: held } = useHold(stage.point)
+    useEffect(() => {
+      if (hold) setQuick(null)
+    }, [hold, setQuick])
     const { group, setGroup, applyChanges } = useGroupSelection(sel?.kind === 'node' ? sel.id : null, sel, {
       show: () => showGroupBar(),
       hide: () => setQuick((q) => (q?.kind === 'group' ? null : q)),
@@ -355,9 +375,40 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
         edges.flatMap<Edge>((e) => {
           const a = nodeMap.get(e.from)
           const b = nodeMap.get(e.to)
-          return a && b && !hid.has(a.id) && !hid.has(b.id) ? [spec.rfEdge(e, a, b, sel?.id === e.id || edgeGroup.has(e.id), edges.indexOf(e), diagram, editDiagram)] : []
+          if (!a || !b || hid.has(a.id) || hid.has(b.id)) return []
+          const rf = spec.rfEdge(e, a, b, sel?.id === e.id || edgeGroup.has(e.id), edges.indexOf(e), diagram, editDiagram)
+          if (!spec.lineShapes) return [rf]
+          const l = e as E & LineLook
+          const look: LookData = {
+            shape: l.shape,
+            curveBend: l.curveBend,
+            elbowBend: l.elbowBend,
+            elbowAxis: l.elbowAxis,
+            points: l.points,
+            onPoints: (pts) =>
+              editDiagram(
+                (d) =>
+                  withData(
+                    d,
+                    nodesOf(d),
+                    edgesOf(d).map((x) => (x.id === e.id ? withPoints(x as E & LineLook, pts) : x)),
+                  ),
+                `pts:${e.id}`,
+              ),
+            onBend: (shape: LineShape, v: number | undefined, axis?: 'h' | 'v' | null) =>
+              editDiagram(
+                (d) =>
+                  withData(
+                    d,
+                    nodesOf(d),
+                    edgesOf(d).map((x) => (x.id === e.id ? withBend(x as E & LineLook, shape, v, axis) : x)),
+                  ),
+                `bend:${e.id}`,
+              ),
+          }
+          return [{ ...rf, data: { ...rf.data, look } }]
         }),
-      [edges, nodeMap, sel, hid, edgeGroup, diagram],
+      [edges, nodeMap, sel, hid, edgeGroup, diagram, editDiagram],
     )
 
     const noteLinks = useMemo<Edge[]>(
@@ -440,7 +491,9 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
               nodesOf(d).map((n) => {
                 const m = moves.get(n.id) ?? carried.get(n.id)
                 const sz = sizes.get(n.id)
-                const moved = m ? { ...n, x: m.x, y: m.y } : n
+                const own = moves.get(n.id)
+                const dropped = m ? { ...n, x: m.x, y: m.y } : n
+                const moved = own && spec.settle ? { ...dropped, ...spec.settle(dropped, nodesOf(d)) } : dropped
                 return sz && spec.containers ? { ...moved, ...spec.containers.resized(moved, sz) } : moved
               }),
               edgesOf(d),
@@ -690,6 +743,24 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
             ),
           ),
       }))
+    // Straight, curved or right-angled: the icons of the chosen line(s); lit when all of them have that shape.
+    const shapeItems = (ids: Set<string>): IconItem[] =>
+      spec.lineShapes
+        ? LINE_SHAPES.map((s) => ({
+            key: `shape-${s}`,
+            label: SHAPE_LABEL[s](),
+            path: SHAPE_ICON[s],
+            on: edges.filter((e) => ids.has(e.id)).every((e) => shapeOf((e as E & LineLook).shape) === s),
+            onClick: () =>
+              editDiagram((d) =>
+                withData(
+                  d,
+                  nodesOf(d),
+                  edgesOf(d).map((e) => (ids.has(e.id) ? { ...e, shape: s === 'straight' ? undefined : s } : e)),
+                ),
+              ),
+          }))
+        : []
     // The icon that opens the choices for wrapping the arrows; a choice wraps them (`wrapIds` keeps which ones for a single arrow).
     const wrapIds = useRef<string[]>([])
     const wrapItems = (ids: Set<string>): IconItem[] =>
@@ -720,6 +791,21 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
       setSel(null)
       setQuick(null)
       setOpen(false)
+    }
+    // The boxes and memos chosen together, taken out of the project for good (a long press on one of them).
+    const deleteGroup = () => {
+      const ids = [...group]
+      const boxIds = ids.filter((id) => !isNoteNode(id))
+      const noteIds = new Set(ids.filter(isNoteNode).map(noteIdOf))
+      if (spec.shared) {
+        commit((p) => {
+          const q = boxIds.reduce((acc, id) => spec.shared!.purge(acc, id), p)
+          return noteIds.size ? { ...q, diagrams: q.diagrams.map((d) => (d.id === diagram.id ? ({ ...d, notes: d.notes.filter((n) => !noteIds.has(n.id)) } as Diagram) : d)) } : q
+        })
+      } else editDiagram((d) => without(d, new Set(boxIds), noteIds))
+      setGroup(new Set())
+      setSel(null)
+      setQuick(null)
     }
     const removeEdge = (id: string) => {
       editDiagram((d) =>
@@ -774,7 +860,20 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
         withData(
           d,
           nodesOf(d),
-          edgesOf(d).map((x) => (x.id === id ? { ...x, [end]: nodeId, ...spec.connectAs?.(edges.filter((o) => o.id !== id), from, to, x) } : x)),
+          edgesOf(d).map((x) =>
+            x.id === id
+              ? {
+                  ...x,
+                  [end]: nodeId,
+                  ...spec.connectAs?.(
+                    edges.filter((o) => o.id !== id),
+                    from,
+                    to,
+                    x,
+                  ),
+                }
+              : x,
+          ),
         ),
       )
     }
@@ -800,6 +899,23 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
         : {}),
       openPicker: () => (spec.findIsTool ? apiRef.current?.openTool?.() : setFinder((v) => !v)),
       openAdd,
+      addMemo: () => {
+        if (sel && sel.kind !== 'frame') return addNote(sel.id, notePos({ kind: sel.kind, id: sel.id, x: 0, y: 0, fx: 0, fy: 0 }))
+        const at = middle()
+        if (at) addNote(null, at)
+      },
+      removeChosen: (purge) => {
+        if (group.size >= 2) return (purge ? deleteGroup() : removeGroup(), true)
+        if (noteSel) return (noteActions.remove(noteSel), setNoteSel(null), true)
+        if (!sel) return false
+        if (sel.kind === 'edge') return (removeEdge(sel.id), true)
+        if (sel.kind === 'frame') return (removeFrame(sel.id), true)
+        if (purge && spec.shared) {
+          commit((p) => spec.shared!.purge(p, sel.id))
+          setSel(null)
+        } else removeNode(sel.id)
+        return true
+      },
       deselect: () => {
         setSel(null)
         setGroup(new Set())
@@ -855,6 +971,13 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
     // Enter opens the editor of the chosen box; Tab / Shift+Tab choose the next / previous one (in the order they were made).
     useBoardKeys({
       enter: () => sel && openEdit(sel.kind, sel.id),
+      // Space opens the bar a long press opens (a second Space closes it).
+      space: () => {
+        if (hold) return (setHold(null), true)
+        if (!sel) return false
+        if (sel.kind === 'edge') return openOn('edge', sel.id, spec.edgeType)
+        return openOn('node', sel.id, sel.kind === 'frame' && spec.frames ? spec.frames.type : spec.nodeType)
+      },
       tab: (step) => {
         const list = nodes.filter((n) => dims[n.id])
         if (!list.length) return false
@@ -933,8 +1056,8 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
         y += g.step.y
       }
       const n = spec.makeNode(g.kind, nodes, x, y)
-      const edge = g.arrow === 'out' ? spec.makeEdge(srcId, n.id, g.how, [...nodes, n]) : spec.makeEdge(n.id, srcId, g.how, [...nodes, n])
-      editDiagram((d) => withData(d, [...nodesOf(d), n], [...edgesOf(d), edge]))
+      const edge = g.arrow === 'none' ? null : g.arrow === 'out' ? spec.makeEdge(srcId, n.id, g.how, [...nodes, n]) : spec.makeEdge(n.id, srcId, g.how, [...nodes, n])
+      editDiagram((d) => withData(d, [...nodesOf(d), n], edge ? [...edgesOf(d), edge] : edgesOf(d)))
       setSel({ kind: 'node', id: n.id })
       setQuick(null)
     }
@@ -967,10 +1090,8 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
           const n = nodeMap.get(q.id)
           return [
             ...(editable('node', q.id) ? [edit] : []),
-            ...(n ? (spec.actions?.(n, { diagram, edit: editDiagram }) ?? []) : []).map<IconItem>((a) => ({ key: a.key, label: a.label, path: a.icon, onClick: a.run })),
+            ...(n ? (spec.actions?.(n, { diagram, edit: editDiagram, project, commit, openDiagram }) ?? []) : []).map<IconItem>((a) => ({ key: a.key, label: a.label, path: a.icon, onClick: a.run })),
             ...(n ? spec.grows(n) : []).map<IconItem>((g) => ({ key: g.key, label: g.label, path: g.icon, onClick: () => grow(q.id, g) })),
-            memo,
-            { key: 'dup', label: tr('複製'), path: ICON.copy, onClick: () => duplicate(q.id) },
             { key: 'del', label: tr('削除'), path: ICON.trash, onClick: () => removeNode(q.id) },
           ]
         }
@@ -979,6 +1100,7 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
         case 'edges':
           return [
             ...kindItems(edgeGroup),
+            ...shapeItems(edgeGroup),
             ...wrapItems(edgeGroup),
             { key: 'up', label: tr('{size}件を上へ', { size: edgeGroup.size }), path: ICON.up, onClick: () => moveChosen(-1) },
             { key: 'down', label: tr('{size}件を下へ', { size: edgeGroup.size }), path: ICON.down, onClick: () => moveChosen(1) },
@@ -990,7 +1112,13 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
             { key: 'back', label: tr('戻る'), path: ICON.up, onClick: () => setQuick({ ...q, kind: edgeGroup.size > 1 ? 'edges' : 'edge' }) },
           ]
         case 'edge':
-          return [...kindItems(new Set([q.id])), ...wrapItems(new Set([q.id])), edit, memo, { key: 'del', label: tr('削除'), path: ICON.trash, onClick: () => removeEdge(q.id) }]
+          return [
+            ...kindItems(new Set([q.id])),
+            ...shapeItems(new Set([q.id])),
+            ...wrapItems(new Set([q.id])),
+            edit,
+            { key: 'del', label: tr('削除'), path: ICON.trash, onClick: () => removeEdge(q.id) },
+          ]
         default:
           return [
             ...spec.paneKinds.map<IconItem>((k) => ({ key: k.kind, label: k.label, path: k.icon, onClick: () => (addNode(k.kind, { x: q.fx, y: q.fy }), setQuick(null)) })),
@@ -1018,6 +1146,8 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
         ref={wrap}
         // The text on a line (its number and name) counts as the line: a press on it is passed on as a click on the line itself.
         onClickCapture={(ev) => {
+          held.click(ev)
+          if (ev.isPropagationStopped()) return
           const id = (ev.target as Element).closest?.('.uc-link-label[data-edge]')?.getAttribute('data-edge')
           if (!id) return
           const hit = [...(wrap.current?.querySelectorAll('.react-flow__edge') ?? [])].find((el) => el.getAttribute('data-id') === id)
@@ -1027,13 +1157,23 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
         }}
         onPointerDownCapture={(ev) => {
           paneTaps.handlers.down(ev)
+          held.down(ev)
           const id = spec.slotAt && (ev.target as Element).closest?.(`.react-flow__edge-${spec.edgeType}`)?.getAttribute('data-id')
           dragEdge.current = id && !hasModifier(ev) ? { id, x: ev.clientX, y: ev.clientY, moved: false } : null
           marquee.current = spec.slotAt && (ev.shiftKey || selectMode) && (ev.target as Element).classList?.contains('react-flow__pane') ? { x: ev.clientX, y: ev.clientY } : null
         }}
-        onPointerMoveCapture={paneTaps.handlers.move}
-        onPointerUpCapture={paneTaps.handlers.up}
-        onPointerCancelCapture={paneTaps.handlers.cancel}
+        onPointerMoveCapture={(ev) => {
+          paneTaps.handlers.move(ev)
+          held.move(ev)
+        }}
+        onPointerUpCapture={(ev) => {
+          held.up()
+          paneTaps.handlers.up(ev)
+        }}
+        onPointerCancelCapture={() => {
+          held.cancel()
+          paneTaps.handlers.cancel()
+        }}
       >
         <NoteTextProvider notes={diagram.notes}>
           <ReactFlow
@@ -1094,8 +1234,11 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
                 return
               }
               setSel({ kind: 'node', id: n.id })
-              if (isDouble(n.id)) openEdit('node', n.id)
-              else if (!open) setTimeout(() => showQuickFor(n.id), 0)
+              if (isDouble(n.id)) {
+                const to = spec.opens?.(nodes.find((x) => x.id === n.id) as N)
+                if (to && project.diagrams.some((d) => d.id === to)) openDiagram(to)
+                else openEdit('node', n.id)
+              } else if (!open) setTimeout(() => showQuickFor(n.id), 0)
             }}
             onEdgeClick={(ev, e) => {
               if (e.type === spec.noteEdgeType && e.data) return openQuick('notelink', `${e.data.noteId}:${e.data.targetId}`, ev.clientX, ev.clientY)
@@ -1228,6 +1371,44 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
             ]}
           />
         )}
+        {hold && !hold.node && !hold.edge && <PaneHoldBar key="pane" hold={hold} onClose={() => setHold(null)} />}
+        {hold?.node && group.size >= 2 && group.has(hold.node.id) && (
+          <HoldBar key="group" hold={hold} label={tr('{size}件を削除', { size: group.size })} paint={[...group]} onDelete={deleteGroup} onClose={() => setHold(null)} />
+        )}
+        {hold && (hold.node || hold.edge) && !(hold.node && group.size >= 2 && group.has(hold.node.id)) && (
+          <HoldBar
+            key={`${hold.node?.id ?? hold.edge?.id}`}
+            hold={hold}
+            label={tr('削除')}
+            memo={
+              hold.node?.type === 'note' || (hold.node && spec.frames && hold.node.type === spec.frames.type) || hold.edge?.type === spec.noteEdgeType
+                ? undefined
+                : () => addNote(hold.node?.id ?? hold.edge!.id, notePos({ kind: hold.node ? 'node' : 'edge', id: hold.node?.id ?? hold.edge!.id, x: 0, y: 0, fx: 0, fy: 0 } as NonNullable<Quick>))
+            }
+            docId={
+              hold.node?.type === 'note' || (hold.node && spec.frames && hold.node.type === spec.frames.type) || hold.edge?.type === spec.noteEdgeType ? undefined : (hold.node?.id ?? hold.edge!.id)
+            }
+            extra={
+              hold.node && hold.node.type !== 'note' && !(spec.frames && hold.node.type === spec.frames.type)
+                ? [{ key: 'dup', label: tr('複製'), path: HOLD_ICONS.duplicate, onClick: () => duplicate(hold.node!.id) }]
+                : undefined
+            }
+            paint={hold.node ? (hold.node.type === 'note' ? undefined : [hold.node.id]) : hold.edge!.type === spec.edgeType ? [hold.edge!.id] : undefined}
+            line={!!hold.edge}
+            onDelete={() => {
+              const id = hold.node?.id ?? hold.edge!.id
+              if (hold.node?.type === 'note') noteActions.remove(noteIdOf(id))
+              else if (hold.node && spec.frames && hold.node.type === spec.frames.type) removeFrame(id)
+              else if (hold.node && spec.shared) {
+                commit((p) => spec.shared!.purge(p, id))
+                setSel(null)
+              } else if (hold.node) removeNode(id)
+              else if (hold.edge!.type === spec.noteEdgeType) noteActions.unlink(...(id.slice(3).split(':') as [string, string]))
+              else if (hold.edge!.type === spec.edgeType) removeEdge(id)
+            }}
+            onClose={() => setHold(null)}
+          />
+        )}
         {quick?.kind === 'note' && <NoteBubble x={quick.x} y={quick.y} note={diagram.notes.find((n) => n.id === quick.id)} actions={noteActions} onClose={() => setQuick(null)} />}
         {quick && quick.kind !== 'group' && quick.kind !== 'note' && (
           <IconBar
@@ -1236,6 +1417,7 @@ export function graphBoard<D extends Diagram, N extends GraphNode, E extends Gra
             items={quickItems(quick)}
             paint={quick.kind === 'node' ? [quick.id] : quick.kind === 'edge' ? [quick.id] : quick.kind === 'edges' ? [...edgeGroup] : undefined}
             line={quick.kind === 'edge' || quick.kind === 'edges'}
+            noColor={quick.kind !== 'edges'}
             onClose={() => (setQuick(null), quick.kind === 'edges' && setEdgeGroup(new Set()))}
           />
         )}

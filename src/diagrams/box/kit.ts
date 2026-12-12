@@ -1,4 +1,5 @@
 import { containerOf } from '../../board/containment'
+import { lookOf } from '../../board/linePath'
 import { normalizeNotes } from '../../board/noteData'
 import { oneLine } from '../../board/text'
 import { tr } from '../../i18n'
@@ -10,7 +11,7 @@ import type { DiagramModel, ExportFormat } from '../types'
 // A kind of diagram made of boxes and lines, described as data: its parts, how they look and how they are written as code.
 // Package, object, composite structure, profile, communication and interaction overview diagrams are such descriptions.
 
-export type BoxShape = 'box' | 'package' | 'round' | 'ellipse' | 'circle' | 'final' | 'diamond' | 'bar' | 'frame' | 'port' | 'actor' | 'outline' | 'icon' | 'screen' | 'zone'
+export type BoxShape = 'box' | 'package' | 'round' | 'ellipse' | 'circle' | 'final' | 'diamond' | 'bar' | 'frame' | 'port' | 'actor' | 'outline' | 'icon' | 'screen' | 'zone' | 'lane' | 'widget'
 
 export interface BoxKindDef {
   key: string
@@ -24,6 +25,12 @@ export interface BoxKindDef {
   stereotypeLabel?: string
   // A mark with no name of its own (start, end, a bar).
   nameless?: boolean
+  // Made with no name (it may be given one: a commit's message).
+  blank?: boolean
+  // Made at its size, so that it holds the boxes that lie on it (a branch line).
+  sized?: boolean
+  // On dropping, its centre goes onto the middle of the `lane` it lies in.
+  onLane?: boolean
   placeholder?: string
   // The lines inside the box, and the label of their field.
   body?: { label: string; placeholder?: string }
@@ -32,7 +39,8 @@ export interface BoxKindDef {
   // Can be made larger to hold other boxes.
   holds?: boolean
   // Points to another diagram (or an element in it).
-  linkTo?: { types: DiagramType[]; element?: boolean; label: string; elementLabel?: string }
+  // `keepName`: the box keeps its own name (it does not take the name of what it points to); `opens`: a double click goes to the diagram.
+  linkTo?: { types: DiagramType[]; element?: boolean; label: string; elementLabel?: string; keepName?: boolean; opens?: boolean }
   // Shape `outline`: its outline as a path in a 100 x 100 box, stretched to the text (with `edge`, where lines end on it).
   outline?: string
   edge?: 'rhombus'
@@ -78,6 +86,10 @@ export interface BoxConfig {
   selfLoops?: boolean
   // The kind a box adds next to itself; none: its own.
   next?: (n: BoxNode) => string
+  // The kinds offered as icons beside a chosen box, each adding that kind joined from it (when set, in place of the one `next`).
+  follows?: (n: BoxNode) => (string | { kind: string; how?: string; arrow?: 'none' })[]
+  // The new box goes below the chosen one (a flow runs downwards) instead of to its right.
+  growDown?: (from: BoxNode, kind: string) => boolean
   // The lines a linked frame shows.
   preview?: (p: Pick<Project, 'diagrams'>, n: BoxNode) => string[]
 }
@@ -87,7 +99,18 @@ export const linkDef = (c: BoxConfig, key: string) => c.links.find((l) => l.key 
 
 export const newBoxNode = (c: BoxConfig, n: number, kind: string, x: number, y: number): BoxNode => {
   const k = kindDef(c, kind)
-  return { id: uid(), detail: '', kind: k.key, name: k.nameless ? '' : `${k.label}${n}`, stereotype: '', body: '', w: 0, h: 0, x, y }
+  return {
+    id: uid(),
+    detail: '',
+    kind: k.key,
+    name: k.nameless || k.blank ? '' : `${k.label}${n}`,
+    stereotype: '',
+    body: '',
+    w: k.sized && k.size ? k.size.width : 0,
+    h: k.sized && k.size ? k.size.height : 0,
+    x,
+    y,
+  }
 }
 export const newBoxLink = (c: BoxConfig, from: string, to: string, type?: string): BoxLink => ({ id: uid(), detail: '', from, to, type: linkDef(c, type ?? '').key, label: '', fromEnd: '', toEnd: '' })
 
@@ -97,13 +120,17 @@ export const parentOf = (c: BoxConfig, d: Pick<BoxDiagram, 'nodes'>, n: BoxNode)
 // What a box says: its own name, with the class or diagram it points to.
 export function boxTitle(c: BoxConfig, p: Pick<Project, 'diagrams'>, n: BoxNode) {
   const k = kindDef(c, n.kind)
-  const target = n.link ? linkName(p, n.link) : undefined
+  const target = n.link && !k.linkTo?.keepName ? linkName(p, n.link) : undefined
   if (k.title === 'instance') return `${n.name}${target ? ` : ${target}` : ''}`
   return target ?? n.name
 }
 
 const q = (s: string) => oneLine(s).replace(/"/g, "'")
-const bodyLines = (n: BoxNode) => n.body.split('\n').map((l) => l.trim()).filter(Boolean)
+const bodyLines = (n: BoxNode) =>
+  n.body
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
 const stereo = (k: BoxKindDef, n: BoxNode) => [k.stereotype, n.stereotype.trim()].filter(Boolean) as string[]
 
 // PlantUML: the boxes nested as they lie, then the lines.
@@ -114,7 +141,9 @@ export function toBoxPlantUML(c: BoxConfig, p: Project, d: BoxDiagram): string {
   const put = (n: BoxNode, depth: number) => {
     const pad = '  '.repeat(depth)
     const k = kindDef(c, n.kind)
-    const st = stereo(k, n).map((s) => ` <<${q(s)}>>`).join('')
+    const st = stereo(k, n)
+      .map((s) => ` <<${q(s)}>>`)
+      .join('')
     const head = `${pad}${k.puml} "${q(boxTitle(c, p, n)) || ' '}" as ${id.get(n.id)}${st}`
     const kids = d.nodes.filter((m) => parent.get(m.id) === n.id)
     const lines = bodyLines(n)
@@ -160,6 +189,8 @@ const SHAPES: Record<BoxShape, (id: string, text: string) => string> = {
   icon: (a, t) => `${a}["${t}"]`,
   screen: (a, t) => `${a}["${t}"]`,
   zone: (a, t) => `${a}["${t}"]`,
+  lane: (a, t) => `${a}["${t}"]`,
+  widget: (a, t) => `${a}["${t}"]`,
 }
 
 // Mermaid flowchart: a container is a subgraph; the rest of the meaning is in the words.
@@ -221,7 +252,17 @@ const nodeOf = (c: BoxConfig, n: Partial<BoxNode>): BoxNode => ({
   x: n.x ?? 0,
   y: n.y ?? 0,
 })
-const linkOf = (c: BoxConfig, l: Partial<BoxLink>): BoxLink => ({ id: l.id ?? uid(), detail: l.detail ?? '', from: l.from ?? '', to: l.to ?? '', type: linkDef(c, l.type ?? '').key, label: l.label ?? '', fromEnd: l.fromEnd ?? '', toEnd: l.toEnd ?? '' })
+const linkOf = (c: BoxConfig, l: Partial<BoxLink>): BoxLink => ({
+  id: l.id ?? uid(),
+  detail: l.detail ?? '',
+  from: l.from ?? '',
+  to: l.to ?? '',
+  type: linkDef(c, l.type ?? '').key,
+  label: l.label ?? '',
+  fromEnd: l.fromEnd ?? '',
+  toEnd: l.toEnd ?? '',
+  ...lookOf(l),
+})
 
 // The data side of a kind described by a configuration.
 export function boxModel(c: BoxConfig, extra: ExportFormat[] = []): DiagramModel<BoxDiagram> {
@@ -232,7 +273,17 @@ export function boxModel(c: BoxConfig, extra: ExportFormat[] = []): DiagramModel
     description: c.description,
     icon: c.icon,
     create: (name) => ({ id: uid(), type: c.type, name, nodes: [], links: [], notes: [] }),
-    normalize: (raw, base) => ({ ...base, type: c.type, nodes: (raw.nodes ?? []).map((n: Partial<BoxNode>) => nodeOf(c, n)), links: (raw.links ?? []).map((l: Partial<BoxLink>) => linkOf(c, l)), notes: normalizeNotes(raw.notes) }),
+    normalize: (raw, base) => ({
+      ...base,
+      type: c.type,
+      nodes: (raw.nodes ?? []).map((n: Partial<BoxNode>) => nodeOf(c, n)),
+      links: (raw.links ?? []).map((l: Partial<BoxLink>) => linkOf(c, l)),
+      notes: normalizeNotes(raw.notes),
+    }),
+    objectKind: (d, id) => {
+      const n = d.nodes.find((x) => x.id === id)
+      return n ? kindDef(c, n.kind).label : ''
+    },
     summarize: (d) => `${c.label} / ${c.nodeWord}${d.nodes.length} ${c.linkWord}${d.links.length}`,
     exports: [
       ...extra,

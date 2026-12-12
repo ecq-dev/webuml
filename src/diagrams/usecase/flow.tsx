@@ -2,6 +2,7 @@ import { BaseEdge, EdgeLabelRenderer, Handle, NodeResizer, Position, useInternal
 import type { Actor, Boundary, UcLinkType, UseCase } from '../../types'
 import { NoteLinkPath, NoteNode, type NoteRFNode } from '../../board/notes'
 import { tr } from '../../i18n'
+import { labelAt, lookedLine, LookHandle, type LookData } from '../../board/BendHandle'
 
 export type ActorRFNode = Node<{ actor: Actor }, 'actor'>
 export type UseCaseRFNode = Node<{ useCase: UseCase }, 'usecase'>
@@ -11,7 +12,7 @@ export type UcNoteLinkEdge = Edge<
   { noteId: string; targetId: string; kind: 'node' | 'link'; targetKind: 'actor' | 'usecase' | 'boundary'; relTo?: string; relKinds?: ['actor' | 'usecase', 'actor' | 'usecase'] },
   'ucnotelink'
 >
-export type UcLinkRFEdge = Edge<{ type: UcLinkType; sourceKind: 'actor' | 'usecase'; targetKind: 'actor' | 'usecase' }, 'uclink'>
+export type UcLinkRFEdge = Edge<{ type: UcLinkType; look?: LookData; sourceKind: 'actor' | 'usecase'; targetKind: 'actor' | 'usecase' }, 'uclink'>
 
 export const LINK_LABEL: Record<UcLinkType, string> = {
   association: tr('関連'),
@@ -101,22 +102,26 @@ function UcLinkEdge({ id, source, target, data, selected }: EdgeProps<UcLinkRFEd
   const b = boxOf(t)
   const p1 = edgePoint(a, data.sourceKind, b.cx, b.cy)
   const p2 = edgePoint(b, data.targetKind, a.cx, a.cy)
-  const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x)
+  const gen = data.type === 'generalization'
+  const { shape, ln } = lookedLine(data.look, a, b, p1, p2, gen ? 14 : 0)
+  const ang = ln.angle
   const back = (len: number, side: number) => ({
-    x: p2.x - Math.cos(ang) * len + Math.sin(ang) * side,
-    y: p2.y - Math.sin(ang) * len - Math.cos(ang) * side,
+    x: ln.end.x - Math.cos(ang) * len + Math.sin(ang) * side,
+    y: ln.end.y - Math.sin(ang) * len - Math.cos(ang) * side,
   })
   const l1 = back(12, 6)
   const l2 = back(12, -6)
-  const tri = `${p2.x},${p2.y} ${back(14, 7).x},${back(14, 7).y} ${back(14, -7).x},${back(14, -7).y}`
-  const mx = (p1.x + p2.x) / 2
-  const my = (p1.y + p2.y) / 2
+  const tri = `${ln.end.x},${ln.end.y} ${back(14, 7).x},${back(14, 7).y} ${back(14, -7).x},${back(14, -7).y}`
+  const lm = labelAt(ln.mid, shape, selected)
+  const mx = lm.x
+  const my = lm.y
   const dashed = data.type === 'include' || data.type === 'extend'
   return (
     <g className={`uc-link${selected ? ' sel' : ''}${dashed ? ' dashed' : ''}`}>
-      <BaseEdge path={`M${p1.x},${p1.y} L${data.type === 'generalization' ? back(14, 0).x : p2.x},${data.type === 'generalization' ? back(14, 0).y : p2.y}`} interactionWidth={40} />
-      {dashed && <polyline className="arrow" points={`${l1.x},${l1.y} ${p2.x},${p2.y} ${l2.x},${l2.y}`} />}
+      <BaseEdge path={ln.d} interactionWidth={40} />
+      {dashed && <polyline className="arrow" points={`${l1.x},${l1.y} ${ln.end.x},${ln.end.y} ${l2.x},${l2.y}`} />}
       {data.type === 'generalization' && <polygon className="tri" points={tri} />}
+      <LookHandle look={data.look} shape={shape} selected={selected} a={a} b={b} p1={p1} p2={p2} at={ln.mid} />
       {dashed && (
         <EdgeLabelRenderer>
           <div data-edge={id} className="uc-link-label" style={{ transform: `translate(-50%, -50%) translate(${mx}px, ${my}px)` }}>

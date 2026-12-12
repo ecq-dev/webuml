@@ -59,6 +59,7 @@ const spec: GraphSpec<ActivityNode, ActivityFlow, ActivityLane> = {
   edgeTypes: actEdgeTypes,
   kindOf: (n) => n.kind,
   rfNode: (n, o) => ({ id: n.id, type: 'act', position: { x: n.x, y: n.y }, data: { node: n }, selected: o.selected, measured: o.measured }),
+  lineShapes: true,
   rfEdge: (f, a, b, selected) => ({ id: f.id, source: f.from, target: f.to, type: 'actflow', data: { flow: f, fromKind: a.kind, toKind: b.kind }, selected }),
   size: { width: 140, height: 44 },
   makeNode: (kind, existing, x, y) => newActivityNode(existing.filter((n) => n.kind === 'action').length + 1, kind as ActivityKind, x, y),

@@ -572,6 +572,8 @@ function Changes({ sync, current }: { sync: Sync; current: Project }) {
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  // Asked once more before the changes are thrown away.
+  const [askDiscard, setAskDiscard] = useState(false)
   const [conflicts, setConflicts] = useState<MergeConflictItem[] | null>(null)
   const [choices, setChoices] = useState<Record<string, Choice>>({})
   const viewer = sync.link?.role === 'viewer'
@@ -641,6 +643,37 @@ function Changes({ sync, current }: { sync: Sync; current: Project }) {
           {tr('コミット')}
         </button>
       </form>
+      {sync.dirty && !viewer && (
+        <div className="row">
+          {askDiscard ? (
+            <>
+              <small className="warn" style={{ flex: 1 }}>
+                {tr('コミットしていない変更を、すべて捨てます。元に戻せません。')}
+              </small>
+              <button className="btn" disabled={busy} onClick={() => setAskDiscard(false)}>
+                {tr('やめる')}
+              </button>
+              <button
+                className="btn danger"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await sync.discardChanges()
+                    setAskDiscard(false)
+                    setNote(tr('コミットの時点に戻しました。'))
+                  })
+                }
+              >
+                {tr('変更を捨てる')}
+              </button>
+            </>
+          ) : (
+            <button className="btn" disabled={busy} title={tr('コミットしていない変更をすべて捨てて、最後のコミットの状態に戻します(git reset --hard)')} onClick={() => setAskDiscard(true)}>
+              {tr('変更を取り消す…')}
+            </button>
+          )}
+        </div>
+      )}
       {sync.link && (
         <>
           <div className="row">

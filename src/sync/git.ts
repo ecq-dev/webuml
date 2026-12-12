@@ -43,6 +43,14 @@ export function gitState(working: Project, commits: Commit[], base: Base | null)
   return { dirty: ref ? changed(working, ref) : false, ahead: base ? commits.filter((c) => c.at > base.at).length : commits.length }
 }
 
+// Whether the server's newer changes may be taken in without asking: nothing was changed here since the last push or pull, and no commit is waiting to be pushed
+// (taking the server's project in would drop it). Anything else is left to Pull, which merges.
+export const canFollow = (working: Project, commits: Commit[], base: Base | null): boolean => {
+  if (!base) return false
+  const s = gitState(working, commits, base)
+  return !s.dirty && s.ahead === 0
+}
+
 export const keepNewest = (commits: Commit[], limit = KEEP_COMMITS): { keep: Commit[]; drop: Commit[] } => {
   const sorted = [...commits].sort((a, b) => b.at - a.at)
   return { keep: sorted.slice(0, limit), drop: sorted.slice(limit) }

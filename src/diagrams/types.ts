@@ -23,6 +23,10 @@ export interface BoardHandle {
   openPicker?: () => void
   // Alt+Enter: the panel of what can be added new (what a double click on an empty spot shows).
   openAdd?: () => void
+  // F8: a memo about the chosen thing, or in the middle of the stage when nothing is chosen.
+  addMemo?: () => void
+  // X / Shift+X: takes the chosen ones off the diagram, or (`purge`) out of the project for good. Returns false when nothing is chosen.
+  removeChosen?: (purge: boolean) => boolean
   // Lets go of the chosen box (a part of it, such as a class's member, is chosen instead).
   deselect?: () => void
   // The view: + and - zoom, = fits the whole diagram to the screen.
@@ -80,6 +84,9 @@ export interface HeaderPluginButton {
 }
 
 export interface HeaderToolsProps {
+  project: Project
+  diagram: Diagram
+  commit: Commit
   prefs: Prefs
   plugins: HeaderPluginButton[]
   setDisplay: (m: DisplayMode) => void
@@ -106,6 +113,8 @@ export interface DiagramModel<D extends Diagram = Diagram> {
   // Links to other diagrams (see ./links.ts): the ones it has, and the diagram without those that are not alive any more.
   links?(d: D): DiagramLink[]
   dropLinks?(d: D, alive: (l: DiagramLink) => boolean): D
+  // The kind of an object of the diagram by its id ("画面", "クラス"...), for classifying what is made from it (tasks); empty when not known.
+  objectKind?(d: D, id: string): string
   // The elements other diagrams can point to.
   elements?(d: D): { id: string; name: string }[]
   // A text that can be edited by hand beside the diagram (the code pane): the export it is the text of, and how an edited text changes the diagram.

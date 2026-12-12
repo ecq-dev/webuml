@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { forText, isTyping } from './board/keys'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { forText, inDialog, isTyping } from './board/keys'
 import { HelpDialog } from './HelpDialog'
 import { shortcutOf } from './shortcuts'
 import { type Viewport } from '@xyflow/react'
@@ -13,6 +13,8 @@ import { useSync, type SyncStatus } from './sync/useSync'
 import { BoardFrame } from './board/BoardFrame'
 import { ObjectStyleProvider } from './style/ObjectStyle'
 import { DocProvider } from './docs/DocContext'
+import { TaskDialog } from './tasks/TaskDialog'
+import { ensureTasklist, tasksOf } from './tasks/tasks'
 import { DocPane } from './docs/DocPane'
 import { DIAGRAM_DOC } from './docs/normalize'
 import { NoteNavContext } from './board/notes'
@@ -104,10 +106,17 @@ function Editor() {
   const [codeOpen, setCodeOpen] = useState(false)
   // The detailed design (Markdown) of one object, in a pane at the right.
   const [docOpen, setDocOpen] = useState(false)
+  // The pane was opened with F3 (to write): the cursor goes into it.
+  const [docWrite, setDocWrite] = useState(false)
+  useEffect(() => {
+    if (!docOpen) setDocWrite(false)
+  }, [docOpen])
   // The object the pane shows: the one chosen last (it follows the choice).
   const [docId, setDocId] = useState<string | null>(null)
   // The AI pane: a conversation that designs the diagrams.
   const [aiOpen, setAiOpen] = useState(false)
+  // A task being registered from an object (or the diagram itself: DIAGRAM_DOC) of the open diagram.
+  const [taskFor, setTaskFor] = useState<string | null>(null)
   // The "fingers = pan only" switch is hidden; fingers always move and connect.
   const prefs: Prefs = { display, showNotNull, copyMode, fingerPan: false, selectMode }
   useEffect(() => {
@@ -244,7 +253,20 @@ function Editor() {
     export: () => toggleDialog('export'),
     openFile: () => projectInput.current?.click(),
     print: () => print(),
-    doc: () => setDocOpen((v) => !v),
+    doc: () => {
+      setDocWrite(!docOpen)
+      setDocOpen(!docOpen)
+    },
+    // F2 is Enter: edit the chosen object (the board that holds it answers the Enter key). With an edit panel open, F2 closes it (the Escape of the panel).
+    enter: () => {
+      const panel = document.querySelector('.col-bubble:not(.picker)')
+      if (panel) {
+        panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+        return
+      }
+      if (isTyping(document.activeElement)) return false
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    },
     // Shift+Space: the list of what already exists, to place on the open diagram. Not while typing in another field.
     pick: (e) => {
       const el = e.target as HTMLElement
@@ -264,6 +286,31 @@ function Editor() {
       boardApi.current.openAdd()
     },
   }
+  // M: the same as F3 (not while a dialog is open; typing in a field is left to the text, as the entry has no `typing`).
+  handlers.docKey = (e) => {
+    if (inDialog()) return false
+    return handlers.doc(e)
+  }
+  // A: the same panel as the [+] at the top right, with or without something chosen (not while a panel is open).
+  handlers.addKey = () => {
+    if (!diagramOpen.current || !boardApi.current?.openAdd) return false
+    if (inDialog() || document.querySelector('.col-bubble')) return false
+    boardApi.current.openAdd()
+  }
+  // F8: a memo about the chosen thing (or in the middle of the stage). Not while a dialog or a panel is open.
+  handlers.memo = () => {
+    if (!diagramOpen.current || !boardApi.current?.addMemo) return false
+    if (inDialog() || document.querySelector('.col-bubble')) return false
+    boardApi.current.addMemo()
+  }
+  // X takes the chosen ones off the diagram; Shift+X deletes them from the project.
+  const removeChosen = (purge: boolean) => {
+    if (!diagramOpen.current || !boardApi.current?.removeChosen) return false
+    if (inDialog() || document.querySelector('.col-bubble')) return false
+    return boardApi.current.removeChosen(purge)
+  }
+  handlers.removeKey = () => removeChosen(false)
+  handlers.purgeKey = () => removeChosen(true)
   const handlersRef = useRef(handlers)
   handlersRef.current = handlers
   useEffect(() => {
@@ -328,6 +375,18 @@ function Editor() {
     commit((p) => ({ ...p, diagrams: [...p.diagrams, copy] }))
     activate(copy.id)
   }
+  // The task list diagram (one per project): opened, and made first when the project has none.
+  const openTaskList = () => {
+    const made = ensureTasklist(latest.current)
+    if (made.project !== latest.current) commit(() => made.project)
+    activate(made.id)
+  }
+  // How many tasks each object of the open diagram has (the whole diagram under DIAGRAM_DOC).
+  const taskCounts = useMemo(() => {
+    const out: Record<string, number> = {}
+    for (const t of tasksOf(project)) if (t.origin && t.origin.diagramId === diagram?.id) out[t.origin.objectId || DIAGRAM_DOC] = (out[t.origin.objectId || DIAGRAM_DOC] ?? 0) + 1
+    return out
+  }, [project, diagram?.id])
   const deleteDiagram = (id: string) => {
     commit((p) => removeDiagram(p, id))
     closeTab(id)
@@ -411,7 +470,7 @@ function Editor() {
           className={`tab-add icon${docOpen ? ' on' : ''}`}
           aria-label={tr('詳細')}
           aria-pressed={docOpen}
-          title={tr('選んだオブジェクトの詳細(Markdown)の表示・非表示(F2)')}
+          title={tr('選んだオブジェクトの詳細(Markdown)の表示・非表示(F3)')}
           onClick={() => setDocOpen((v) => !v)}
         >
           <ToolIcon path="M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7" />
@@ -451,7 +510,7 @@ function Editor() {
         context={
           diagram && (kind?.HeaderTools || kindOf(diagram).exports.some(isCode)) ? (
             <>
-              {kind?.HeaderTools && <kind.HeaderTools prefs={prefs} plugins={diagramPlugins} setDisplay={setDisplay} setShowNotNull={setShowNotNull} apiRef={boardApi} />}
+              {kind?.HeaderTools && <kind.HeaderTools project={project} diagram={diagram} commit={commit} prefs={prefs} plugins={diagramPlugins} setDisplay={setDisplay} setShowNotNull={setShowNotNull} apiRef={boardApi} />}
               {/* Code generation belongs to the diagram: shown when the open diagram can produce code. */}
               {kindOf(diagram).exports.some(isCode) && (
                 <button className="tab-add icon kind-tool" aria-label={tr('コード生成')} title={tr('コード生成')} onClick={() => setDialog('code')}>
@@ -468,13 +527,15 @@ function Editor() {
             {systemIcons}
           </>
         }
+        afterAdd={
+          <button className="tab-add icon" onClick={() => setDialog('diagrams')} aria-label={tr('図を開く(一覧)')} title={tr('図を開く(一覧から選ぶ。F7)')}>
+            <ToolIcon path="M3 19V6h6l2 2h8v3 M3 19l3-8h17l-3 8z" />
+          </button>
+        }
         trailing={
           <>
             <button className={`tab-add icon${aiOpen ? ' on' : ''}`} aria-label={tr('AIと設計')} aria-pressed={aiOpen} title={tr('AIと会話しながら設計する')} onClick={() => setAiOpen((v) => !v)}>
               <ToolIcon path="M4 5h16v11H9l-5 4z M8 9h8 M8 12h5" />
-            </button>
-            <button className="tab-add icon" onClick={() => setDialog('diagrams')} aria-label={tr('図の一覧')} title={tr('図の一覧')}>
-              <ToolIcon path="M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z" />
             </button>
             <ToolsButton open={!!tools} onToggle={(x, y) => setTools((t) => (t ? null : { x, y }))} />
           </>
@@ -500,6 +561,14 @@ function Editor() {
                     setDocId(id)
                     setDocOpen(true)
                   }}
+                  toggle={(id) => {
+                    if (docOpen && docId === id) return setDocOpen(false)
+                    setDocId(id)
+                    setDocOpen(true)
+                  }}
+                  removeDiagram={() => deleteDiagram(diagram.id)}
+                  task={setTaskFor}
+                  taskCounts={taskCounts}
                 >
                   <ObjectStyleProvider diagram={diagram} commit={commit}>
                     <kind.Board
@@ -540,7 +609,7 @@ function Editor() {
         </div>
         {aiOpen && <ChatPane key={project.id} project={project} server={sync.server} activeId={diagramId} live={live} commit={commit} onOpen={activate} onClose={() => setAiOpen(false)} />}
         {docOpen && diagram && (
-          <DocPane key={`${project.id}:${diagram.id}:${docId ?? DIAGRAM_DOC}`} project={project} diagram={diagram} commit={commit} id={docId ?? DIAGRAM_DOC} onClose={() => setDocOpen(false)} />
+          <DocPane key={`${project.id}:${diagram.id}:${docId ?? DIAGRAM_DOC}`} project={project} diagram={diagram} commit={commit} id={docId ?? DIAGRAM_DOC} onClose={() => setDocOpen(false)} edit={docWrite} />
         )}
         {codeOpen && diagram && kind?.code && <CodePane key={`${project.id}:${diagram.id}`} project={project} diagram={diagram} kind={kind} commit={commit} onClose={() => setCodeOpen(false)} />}
       </div>
@@ -635,8 +704,9 @@ function Editor() {
       {dialog === 'code' && <ExportDialog codeOnly project={project} diagram={diagram ?? null} display={display} onClose={() => setDialog(null)} />}
       {dialog === 'export' && <ExportDialog project={project} diagram={diagram ?? null} display={display} onClose={() => setDialog(null)} />}
       {dialog === 'diagrams' && (
-        <DiagramsDialog diagrams={project.diagrams} activeId={diagramId} onOpen={activate} onCopy={copyDiagram} onRename={renameDiagram} onDelete={deleteDiagram} onClose={() => setDialog(null)} />
+        <DiagramsDialog diagrams={project.diagrams} activeId={diagramId} onOpen={activate} onCopy={copyDiagram} onRename={renameDiagram} onDelete={deleteDiagram} onOpenTasks={openTaskList} onClose={() => setDialog(null)} />
       )}
+      {taskFor !== null && diagram && <TaskDialog key={`${diagram.id}:${taskFor}`} project={project} diagram={diagram} objectId={taskFor} commit={commit} onOpenList={openTaskList} onClose={() => setTaskFor(null)} />}
     </div>
   )
 }

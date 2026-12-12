@@ -16,7 +16,8 @@ export const inDialog = () => !!document.querySelector('.uc-bubble, .dialog, [ro
 export const stepIndex = (n: number, i: number, step: number) => (i < 0 ? (step > 0 ? 0 : n - 1) : (((i + step) % n) + n) % n)
 
 // Enter opens the editor of the chosen object; Tab / Shift+Tab choose the next / previous one (return false to leave the key alone).
-export function useBoardKeys(keys: { enter?: () => void; tab?: (step: 1 | -1) => boolean }) {
+// Space opens the bar of a long press on the chosen object (return false to leave the key alone).
+export function useBoardKeys(keys: { enter?: () => void; tab?: (step: 1 | -1) => boolean; space?: () => boolean }) {
   const latest = useRef(keys)
   latest.current = keys
   useEffect(() => {
@@ -26,6 +27,7 @@ export function useBoardKeys(keys: { enter?: () => void; tab?: (step: 1 | -1) =>
         ev.preventDefault()
         latest.current.enter()
       } else if (ev.key === 'Tab' && !ev.altKey && latest.current.tab?.(ev.shiftKey ? -1 : 1)) ev.preventDefault()
+      else if (ev.key === ' ' && !ev.altKey && !ev.shiftKey && latest.current.space?.()) ev.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { newProject } from '../project'
 import { newColumn, newEntity, newErDiagram } from '../diagrams/er/model'
-import { changed, gitState, keepNewest, planPull, reference, type Base, type Commit } from './git'
+import { canFollow, changed, gitState, keepNewest, planPull, reference, type Base, type Commit } from './git'
 import type { Project } from '../types'
 
 const base0 = (): Project => {
@@ -84,5 +84,18 @@ describe('planPull', () => {
     const s = planPull({ working, base, theirs, theirRev: 4, linkRev: 3, choices: { [r.conflicts[0].path]: 'theirs' } })
     expect(s.kind === 'merge' && s.conflicts.length).toBe(0)
     expect(s.kind === 'merge' && s.merged.entities[0].logicalName).toBe('theirs')
+  })
+})
+
+describe('canFollow', () => {
+  const p = base0()
+  it('takes the server in when nothing was changed or left unpushed', () => {
+    expect(canFollow(p, [], baseOf(p, 10))).toBe(true)
+  })
+  it('does not when there are changes, or a commit not pushed, or no base', () => {
+    expect(canFollow(rename(p, 'x'), [], baseOf(p, 10))).toBe(false)
+    const e = rename(p, 'x')
+    expect(canFollow(e, [commit(e, 20)], baseOf(p, 10))).toBe(false)
+    expect(canFollow(p, [], null)).toBe(false)
   })
 })

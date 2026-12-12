@@ -14,7 +14,7 @@ export const screenflowConfig: BoxConfig = {
   hint: tr('空いている所をダブルクリックすると、画面を追加するアイコンが出ます'),
   next: () => 'screen',
   kinds: [
-    { key: 'screen', label: tr('画面'), icon: 'M3 5h18v14H3z M3 9h18', shape: 'screen', placeholder: tr('例: ログイン画面'), body: { label: tr('主な項目(1行に1つ)'), placeholder: tr('例: メールアドレス') }, puml: 'rectangle' },
+    { key: 'screen', label: tr('画面'), icon: 'M3 5h18v14H3z M3 9h18', shape: 'screen', linkTo: { types: ['wireframe'], label: tr('画面レイアウト図(ダブルクリックで開く)'), keepName: true, opens: true }, placeholder: tr('例: ログイン画面'), body: { label: tr('主な項目(1行に1つ)'), placeholder: tr('例: メールアドレス') }, puml: 'rectangle' },
     { key: 'dialog', label: tr('ダイアログ'), icon: 'M6 7h12v10H6z M6 10h12', shape: 'round', placeholder: tr('例: 削除の確認'), body: { label: tr('主な項目(1行に1つ)') }, puml: 'card' },
     { key: 'error', label: tr('エラー画面'), icon: 'M12 4l9 16H3z M12 10v4 M12 17v1', shape: 'screen', stereotype: tr('エラー'), placeholder: tr('例: 通信エラー'), body: { label: tr('主な項目(1行に1つ)') }, puml: 'rectangle' },
     { key: 'decision', label: tr('条件分岐'), icon: 'M12 4l9 8-9 8-9-8z', shape: 'outline', outline: 'M50 0L100 50L50 100L0 50Z', edge: 'rhombus', size: { width: 150, height: 80 }, placeholder: tr('例: ログイン済みか'), puml: 'hexagon' },

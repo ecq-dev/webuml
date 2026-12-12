@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { forText, stepIndex } from '../../board/keys'
+import { forText, stepIndex, useBoardKeys } from '../../board/keys'
 import { useItemKeys } from '../../board/itemKeys'
 import { ReactFlow, ReactFlowProvider, useReactFlow, type Connection, type EdgeChange, type NodeChange } from '@xyflow/react'
 import { edgeTypes, nodeTypes, type End, type EntityRFNode, type NoteLinkEdge, type RelationRFEdge } from './flow'
@@ -28,6 +28,7 @@ import { hasModifier, selectionFlowProps, useSelectMode, useTwoFingerNavigation 
 import { boxAt, snap, splitNodeChanges, useBoardApi, useDiagramEdit, useDropTarget, useGroupSelection, useMeasured, usePaneTap, useQuick, useStage, type QuickAt } from '../../board/useBoard'
 import { FLOW_DEFAULTS, FlowBackdrop } from '../../board/flowDefaults'
 import { IconBar, type IconItem } from '../../board/IconBar'
+import { HOLD_ICONS, HoldBar, PaneHoldBar, useHold } from '../../board/hold'
 import { useAlignItems } from '../../board/align'
 import { QuickBar } from './QuickBar'
 import { FkBubble } from './FkBubble'
@@ -37,7 +38,9 @@ import { buildInput } from '../../plugins/convert'
 import { usePlugins } from '../../plugins/PluginProvider'
 import type { TidyOptions } from '../tidy'
 import { TIDIERS } from '../tidyKinds'
-import type { Column, EndKind, Entity, EntityKind, ErDiagram, ForeignKey, Relation } from '../../types'
+import type { Column, EndKind, Entity, EntityKind, ErDiagram, ForeignKey, LineShape, Relation } from '../../types'
+import { withBend } from '../../board/BendHandle'
+import { LINE_SHAPES, SHAPE_ICON, SHAPE_LABEL } from '../../board/linePath'
 import type { BoardProps } from '../types'
 import { tr } from '../../i18n'
 
@@ -54,7 +57,7 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
   const [sel, setSel] = useState<Selection>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const stage = useStage(wrap)
-  const { quick, setQuick, openAt, openAbove, openOver, openMiddle } = useQuick<NonNullable<Quick>['kind']>(stage)
+  const { quick, setQuick, openAt, openAbove, openOver, openMiddle, middle } = useQuick<NonNullable<Quick>['kind']>(stage)
   // Several tables / memos selected at once (Shift+click, Shift+drag box). Empty when at most one table is selected.
   const { group, setGroup, applyChanges } = useGroupSelection(sel?.kind === 'entity' ? sel.id : null, sel, {
     show: () => showGroupBar(),
@@ -73,7 +76,11 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
   const [colClip, setColClip] = useState<Column | null>(null)
   const colClipRef = useRef<Column | null>(null)
   const quickAt = useRef(0)
-  const press = useRef<{ x: number; y: number; timer: number } | null>(null)
+  // A press held on an object opens its own bar (deleting it for good); on the empty pane, the bar of the diagram itself.
+  const { hold, setHold, openOn, handlers: held } = useHold(stage.point)
+  useEffect(() => {
+    if (hold) setQuick(null)
+  }, [hold, setQuick])
   // Finger / pen taps on empty canvas: the browser does not always send a click for them, so the tap is detected from pointer events.
   const [pointerKind, setPointerKind] = useState<string>('mouse')
   const locked = fingerPan && pointerKind === 'touch'
@@ -319,6 +326,7 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
           onReconnect,
           onEndMenu: onEndMenuOpen,
           onGrab,
+          onBend: (shape: LineShape, v: number | undefined) => editDiagram((d) => ({ ...d, relations: d.relations.map((x) => (x.id === r.id ? withBend(x, shape, v) : x)) }), `bend:${r.id}`),
         },
         selected: sel?.kind === 'relation' && sel.id === r.id,
       }))
@@ -344,7 +352,7 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
         }
       }
     return [...rel, ...uses]
-  }, [diagram?.placements, diagram?.relations, slots, sel, onReconnect, onEndMenuOpen, keyOf, project.entities])
+  }, [diagram?.placements, diagram?.relations, slots, sel, onReconnect, onEndMenuOpen, keyOf, project.entities, editDiagram])
   const noteLinks = useMemo<NoteLinkEdge[]>(() => {
     const placed = new Set(diagram?.placements.map((p) => p.entityId))
     return (diagram?.notes ?? []).flatMap((n): NoteLinkEdge[] => {
@@ -468,6 +476,16 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
     setSel({ kind: 'entity', id: e.id })
   }
 
+  // The table goes on the internal clipboard (Ctrl+V duplicates it) and its name on the system's.
+  const copyTable = (id: string) => {
+    const ent = entMap.get(id)
+    if (!ent) return
+    colClipRef.current = null
+    setColClip(null)
+    clip.current = id
+    const text = display === 'logical' ? ent.logicalName || ent.physicalName : ent.physicalName || ent.logicalName
+    if (text) void onCopy(text)
+  }
   const duplicateEntity = (id: string) => {
     const src = entMap.get(id)
     if (!src || !diagram) return
@@ -620,6 +638,15 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
       setColSel(null)
       setColEdit(null)
       setQuick(null)
+    },
+  })
+  // Space, with a table or a relation chosen, opens the bar a long press opens (a second Space closes it).
+  useBoardKeys({
+    space: () => {
+      if (hold) return (setHold(null), true)
+      if (sel?.kind === 'entity') return openOn('node', sel.id, 'entity')
+      if (sel?.kind === 'relation') return openOn('edge', sel.id, 'relation')
+      return false
     },
   })
   useEffect(() => {
@@ -802,6 +829,32 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
     setColSel(null)
     setTableEdit(null)
   }
+  // The tables and memos chosen together, taken out of the project for good (a long press on one of them).
+  const deleteGroup = () => {
+    const ids = [...group]
+    const tables = new Set(ids.filter((id) => !id.startsWith('note:')))
+    const noteIds = new Set(ids.filter((id) => id.startsWith('note:')).map((id) => id.slice(5)))
+    commit((p) => {
+      const q = removeEntities(p, tables)
+      return noteIds.size ? { ...q, diagrams: q.diagrams.map((d) => (d.id === diagram?.id ? { ...d, notes: d.notes.filter((n) => !noteIds.has(n.id)) } : d)) } : q
+    })
+    setGroup(new Set())
+    setSel(null)
+    setColSel(null)
+    setTableEdit(null)
+    setQuick(null)
+  }
+  // Straight, curved (an ER line is a curve unless set otherwise) or right-angled: the icons of a chosen relation.
+  const relShapeItems = (id: string): IconItem[] => {
+    const cur = diagram?.relations.find((x) => x.id === id)?.shape ?? 'curve'
+    return LINE_SHAPES.map((s) => ({
+      key: `shape-${s}`,
+      label: SHAPE_LABEL[s](),
+      path: SHAPE_ICON[s],
+      on: cur === s,
+      onClick: () => editDiagram((d) => ({ ...d, relations: d.relations.map((x) => (x.id === id ? { ...x, shape: s === 'curve' ? undefined : s } : x)) })),
+    }))
+  }
   const removeRelation = (id: string) => {
     editDiagram((d) => ({ ...d, relations: d.relations.filter((r) => r.id !== id), notes: pruneNotes(d.notes, new Set([id])) }))
     setSel(null)
@@ -854,7 +907,30 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
     editDiagram((d) => TIDIERS.er.run(latest.current, d, o, sizes) as ErDiagram)
     setTimeout(() => apiRef.current?.fit?.(), 80)
   }
-  useBoardApi(apiRef, { tidy, tidyMenu: TIDIERS.er.menu, place, create: createEntity, openPicker: () => setPicker((p) => (p ? null : viewCenter())), openAdd })
+  useBoardApi(apiRef, {
+    tidy,
+    tidyMenu: TIDIERS.er.menu,
+    place,
+    create: createEntity,
+    openPicker: () => setPicker((p) => (p ? null : viewCenter())),
+    openAdd,
+    addMemo: () => {
+      if (sel) {
+        const p = notePosFor(sel.id)
+        return addNote(sel.id, p.x, p.y)
+      }
+      const at = middle()
+      if (at) addNote(null, at.x, at.y)
+    },
+    removeChosen: (purge) => {
+      if (colSel) return false
+      if (group.size >= 2) return (purge ? deleteGroup() : removeGroup(), true)
+      if (noteSel) return (noteActions.remove(noteSel), setNoteSel(null), true)
+      if (!sel) return false
+      if (sel.kind === 'relation') return (removeRelation(sel.id), true)
+      return (purge ? deleteEntity(sel.id) : removeFromDiagram(sel.id), true)
+    },
+  })
 
   return (
     <div
@@ -863,47 +939,22 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
       data-locked={locked ? '' : undefined}
       onPointerDownCapture={(ev) => {
         setPointerKind(ev.pointerType)
-        if (press.current) window.clearTimeout(press.current.timer)
-        press.current = null
         paneTaps.handlers.down(ev)
-        const t = ev.target as HTMLElement
-        if (ev.pointerType === 'mouse' || !diagram || t.closest('.panel, .quick, input, textarea, select, button, .react-flow__controls, .grip')) return
-        const node = t.closest('.react-flow__node-entity')
-        const edge = t.closest('.react-flow__edge')
-        const pane = t.classList.contains('react-flow__pane')
-        if (!node && !edge && !pane) return
-        const { clientX, clientY } = ev
-        press.current = {
-          x: clientX,
-          y: clientY,
-          timer: window.setTimeout(() => {
-            press.current = null
-            if (node) openTableEdit(node.getAttribute('data-id') ?? '')
-            else if (edge) {
-              setQuick(null)
-              setLabelEdit(edge.getAttribute('data-id') ?? '')
-            } else openQuick('pane', '', clientX, clientY)
-          }, 550),
-        }
+        held.down(ev)
       }}
       onPointerMoveCapture={(ev) => {
         paneTaps.handlers.move(ev)
-        const p = press.current
-        if (p && Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > 8) {
-          window.clearTimeout(p.timer)
-          press.current = null
-        }
+        held.move(ev)
       }}
       onPointerUpCapture={(ev) => {
-        if (press.current) window.clearTimeout(press.current.timer)
-        press.current = null
+        held.up()
         paneTaps.handlers.up(ev)
       }}
       onPointerCancelCapture={() => {
-        if (press.current) window.clearTimeout(press.current.timer)
-        press.current = null
+        held.cancel()
         paneTaps.handlers.cancel()
       }}
+      onClickCapture={held.click}
       onDoubleClick={(ev) => {
         if (diagram && (ev.target as HTMLElement).classList.contains('react-flow__pane')) openQuick('pane', '', ev.clientX, ev.clientY)
       }}
@@ -1065,10 +1116,47 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
           items={[{ key: 'del', label: tr('点線を削除'), path: 'M5 7h14 M10 7V4h4v3 M7 7l1 13h8l1-13', onClick: () => removeNoteTarget(...(quick.id.split(':') as [string, string])) }]}
         />
       )}
+      {hold && diagram && !hold.node && !hold.edge && <PaneHoldBar key="pane" hold={hold} onClose={() => setHold(null)} />}
+      {hold && diagram && hold.node && group.size >= 2 && group.has(hold.node.id) && (
+        <HoldBar key="group" hold={hold} label={tr('{size}件を削除', { size: group.size })} paint={[...group]} onDelete={deleteGroup} onClose={() => setHold(null)} />
+      )}
+      {hold && diagram && (hold.node || hold.edge) && !(hold.node && group.size >= 2 && group.has(hold.node.id)) && (
+        <HoldBar
+          key={`${hold.node?.id ?? hold.edge?.id}`}
+          hold={hold}
+          label={tr('削除')}
+          memo={
+            hold.node?.type === 'entity' || hold.edge?.type === 'relation'
+              ? () => addNote(hold.node?.id ?? hold.edge!.id, notePosFor(hold.node?.id ?? hold.edge!.id).x, notePosFor(hold.node?.id ?? hold.edge!.id).y)
+              : undefined
+          }
+          docId={hold.node?.type === 'entity' || hold.edge?.type === 'relation' ? (hold.node?.id ?? hold.edge!.id) : undefined}
+          extra={
+            hold.node?.type === 'entity'
+              ? [
+                  { key: 'duplicate', label: tr('複製'), path: HOLD_ICONS.duplicate, onClick: () => duplicateEntity(hold.node!.id) },
+                  { key: 'copy', label: tr('コピー'), path: HOLD_ICONS.copy, onClick: () => copyTable(hold.node!.id) },
+                  ...(colClip || clip.current
+                    ? [{ key: 'paste', label: tr('貼り付け'), path: HOLD_ICONS.paste, onClick: () => (colClip ? pasteColumn(hold.node!.id) : clip.current && duplicateEntity(clip.current)) }]
+                    : []),
+                ]
+              : undefined
+          }
+          paint={hold.node ? (hold.node.type === 'entity' ? [hold.node.id] : undefined) : hold.edge!.type === 'relation' ? [hold.edge!.id] : undefined}
+          line={!!hold.edge}
+          onDelete={() => {
+            if (hold.node?.type === 'entity') deleteEntity(hold.node.id)
+            else if (hold.node?.type === 'note') noteActions.remove(noteIdOf(hold.node.id))
+            else if (hold.edge?.type === 'noteLink') noteActions.unlink(...(hold.edge.id.slice(3).split(':') as [string, string]))
+            else if (hold.edge?.type === 'relation') removeRelation(hold.edge.id)
+          }}
+          onClose={() => setHold(null)}
+        />
+      )}
       {quick && quick.kind !== 'group' && quick.kind !== 'column' && quick.kind !== 'note' && quick.kind !== 'notelink' && (
         <QuickBar
           kind={quick.kind}
-          extra={quick.kind === 'entity' ? pluginItems('entity', [quick.id]) : undefined}
+          extra={quick.kind === 'entity' ? pluginItems('entity', [quick.id]) : quick.kind === 'relation' ? relShapeItems(quick.id) : undefined}
           paint={quick.kind === 'pane' ? undefined : [quick.id]}
           pkOnly={quick.kind === 'entity' && !!diagram.placements.find((p) => p.entityId === quick.id)?.pkOnly}
           x={quick.x}
@@ -1083,19 +1171,12 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
                     ? {}
                     : {
                         addColumn: () => addColumn(quick.id),
-                        ...(colClip ? { pasteColumn: () => pasteColumn(quick.id) } : {}),
                         pkOnly: () => togglePkOnly(quick.id),
                       }),
-                  note: () => addNote(quick.id, notePosFor(quick.id).x, notePosFor(quick.id).y),
-                  duplicate: () => {
-                    duplicateEntity(quick.id)
-                    setQuick(null)
-                  },
                   remove: () => removeFromDiagram(quick.id),
                 }
               : quick.kind === 'relation'
                 ? {
-                    note: () => addNote(quick.id, notePosFor(quick.id).x, notePosFor(quick.id).y),
                     label: () => {
                       setLabelEdit(quick.id)
                       setQuick(null)

@@ -1,11 +1,12 @@
 import { NodeResizeControl, BaseEdge, EdgeLabelRenderer, Handle, Position, useInternalNode, type Edge, type EdgeProps, type InternalNode, type Node, type NodeProps } from '@xyflow/react'
 import type { DeployLink, DeployNode } from '../../types'
 import { NoteLinkPath, NoteNode, type NoteRFNode } from '../../board/notes'
+import { labelAt, lookedLine, LookHandle, type LookData } from '../../board/BendHandle'
 import { tr } from '../../i18n'
 import { artifactLines, kindStereotype } from './model'
 
 export type DepRFNode = Node<{ node: DeployNode; holds: boolean; onResizeStart: () => void }, 'dep'>
-export type DepRFEdge = Edge<{ link: DeployLink }, 'deplink'>
+export type DepRFEdge = Edge<{ link: DeployLink; look?: LookData }, 'deplink'>
 export type DepNoteLinkEdge = Edge<{ noteId: string; targetId: string; kind: 'node' | 'link'; relTo?: string }, 'depnotelink'>
 export type DepAnyNode = DepRFNode | NoteRFNode
 
@@ -95,16 +96,18 @@ function DepLinkEdge({ id, source, target, data, selected }: EdgeProps<DepRFEdge
   const p1 = edgePoint(a, b.cx, b.cy)
   const p2 = edgePoint(b, a.cx, a.cy)
   const dep = data.link.type === 'dependency'
-  const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x)
-  const back = (side: number) => `${p2.x - Math.cos(ang) * 12 + Math.sin(ang) * side},${p2.y - Math.sin(ang) * 12 - Math.cos(ang) * side}`
+  const { shape, ln } = lookedLine(data.look, a, b, p1, p2)
+  const ang = ln.angle
+  const back = (side: number) => `${ln.end.x - Math.cos(ang) * 12 + Math.sin(ang) * side},${ln.end.y - Math.sin(ang) * 12 - Math.cos(ang) * side}`
   const label = data.link.label.trim()
   return (
     <g className={`uc-link${selected ? ' sel' : ''}${dep ? ' dashed' : ''}`}>
-      <BaseEdge path={`M${p1.x},${p1.y} L${p2.x},${p2.y}`} interactionWidth={40} />
-      {dep && <polyline className="arrow" points={`${back(6)} ${p2.x},${p2.y} ${back(-6)}`} />}
+      <BaseEdge path={ln.d} interactionWidth={40} />
+      {dep && <polyline className="arrow" points={`${back(6)} ${ln.end.x},${ln.end.y} ${back(-6)}`} />}
+      <LookHandle look={data.look} shape={shape} selected={selected} a={a} b={b} p1={p1} p2={p2} at={ln.mid} />
       {label && (
         <EdgeLabelRenderer>
-          <div data-edge={id} className="uc-link-label" style={{ transform: `translate(-50%, -50%) translate(${(p1.x + p2.x) / 2}px, ${(p1.y + p2.y) / 2}px)` }}>
+          <div data-edge={id} className="uc-link-label" style={{ transform: `translate(-50%, -50%) translate(${labelAt(ln.mid, shape, selected).x}px, ${labelAt(ln.mid, shape, selected).y}px)` }}>
             {label}
           </div>
         </EdgeLabelRenderer>

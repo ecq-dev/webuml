@@ -11,7 +11,7 @@ The source code is published on GitHub. Used unmodified as an app: free for both
 
 🆓 Free, business use OK　／　🤖 Automatic design with AI　／　👥 Team editing　／　🔒 Nothing sent out when used locally　／　📱 iPad and touch support　／　🌐 Multilingual
 
-Draw **28 diagram types**: ER, class, sequence, mind map and more.
+Draw **31 diagram types**: ER, class, sequence, mind map and more.
 
 ## Make the AI's design visible in world-standard diagrams
 
@@ -33,7 +33,7 @@ Draw tables and columns (PK / FK / UQ / NOT NULL / AI) and relations (1:1, 1:N, 
 
 ![ER diagram](docs/img/er.jpg)
 
-## 28 diagram types
+## 31 diagram types
 
 Pick the diagram that fits the job: data design, class design, processing flow, system structure. UML, SysML, business-design diagrams (ER, business flow, etc.) and mind maps are included.
 
@@ -52,7 +52,7 @@ Pick the diagram that fits the job: data design, class design, processing flow, 
 ## Features
 
 - **Easy to use**: select an item once and its common actions appear as icons; number keys run them too (1 edit, 2 color, 3 duplicate, 4 delete, 5 note). Double-click to edit; drag from a handle to another item to connect. Every diagram works the same way.
-- **Color and details, item by item**: color any item, and write detailed design in Markdown per item or per diagram (F2).
+- **Color and details, item by item**: color any item, and write detailed design in Markdown per item or per diagram (F3).
 - **Reuse across diagrams**: ER tables and class-diagram classes can be placed in several diagrams. Fix one, and every diagram that uses it follows.
 - **Design with AI**: chat from inside the app with your own API key. The key is stored only in your browser.
 - **Local means on your device only**: your diagrams are saved only in your browser. Nothing is sent out, no account is needed, and it works offline.

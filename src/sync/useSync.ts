@@ -7,7 +7,7 @@ import type { Project } from '../types'
 import { uid } from '../util'
 import { ApiError, client, type RemoteProject, type Role, type Server } from './api'
 import { addCommit, getBase, listCommits, putBase } from './commits'
-import { gitState, planPull, type Base, type Commit } from './git'
+import { canFollow, gitState, planPull, reference, type Base, type Commit } from './git'
 import { applyMerge, cutBranch, getParent, keepCommit, mergeCommit, planMerge, readProject, removeBranch } from './localBranches'
 import { getLink, getServer, onSyncChange, setLink, setServer } from './store'
 
@@ -215,15 +215,45 @@ export function useSync(project: Project, ready: boolean, load: (p: Project, kee
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api])
 
+  // The server moved ahead (an AI that writes through MCP, someone else): when nothing was changed here and no commit waits to be pushed, it is taken in without being asked.
+  // Otherwise the person is told it is ahead, and Pull merges.
+  const follow = useCallback(async () => {
+    const p = latest.current
+    if (busy.current || phaseRef.current !== 'idle' || !getLink(p.id) || !canFollow(p, gitRef.current.commits, gitRef.current.base)) return
+    await adopt()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adopt])
+  useEffect(() => {
+    if (behind && ready && on && gitReady) follow()
+  }, [behind, dirty, ahead, ready, on, gitReady, follow])
+
   useEffect(() => {
     if (!ready || !on || !gitReady) return
     check()
-    const iv = AUTO_SYNC ? setInterval(autoPull, PULL_EVERY) : undefined
-    const vis = () => document.visibilityState === 'visible' && (AUTO_SYNC ? autoPull() : check())
+    // The server is told which project is open (MCP changes are accepted only for it), and its rev is looked at, every half minute while the page is shown (see `follow`).
+    const s = getServer()
+    const id = project.id
+    const tell = (open: boolean) => {
+      if (s) api.open(s, open ? id : null).catch(() => {})
+    }
+    tell(document.visibilityState === 'visible')
+    const iv = AUTO_SYNC
+      ? setInterval(autoPull, PULL_EVERY)
+      : setInterval(() => {
+          if (document.visibilityState !== 'visible') return
+          tell(true)
+          check()
+        }, PULL_EVERY)
+    const vis = () => {
+      tell(document.visibilityState === 'visible')
+      if (document.visibilityState === 'visible') AUTO_SYNC ? autoPull() : check()
+    }
     document.addEventListener('visibilitychange', vis)
+    window.addEventListener('pagehide', () => tell(false))
     return () => {
       if (iv) clearInterval(iv)
       document.removeEventListener('visibilitychange', vis)
+      tell(false)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, on, gitReady, project.id, server?.token, check, autoPull])
@@ -365,6 +395,15 @@ export function useSync(project: Project, ready: boolean, load: (p: Project, kee
       }
     },
     removeLocal: removeBranch,
+    // Throws the changes not committed away: the open project goes back to what the changes are counted from (the newest commit, or what was taken in from the server since), like `git reset --hard`.
+    async discardChanges() {
+      const ref = reference(gitRef.current.commits, gitRef.current.base)
+      if (!ref) throw new Error(tr('戻す先のコミットがありません'))
+      const p = { ...ref, updatedAt: Date.now() }
+      await putProject(p)
+      loader.current(p, true)
+      setDirty(false)
+    },
     // Goes back to the state of a commit (the open project becomes that; the later commits stay).
     async restoreCommit(c: Commit) {
       const p = { ...c.project, updatedAt: Date.now() }

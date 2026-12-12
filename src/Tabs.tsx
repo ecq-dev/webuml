@@ -16,6 +16,7 @@ export function Tabs({
   context,
   system,
   trailing,
+  afterAdd,
   diagrams,
   activeId,
   onSelect,
@@ -29,6 +30,8 @@ export function Tabs({
   // The system icons (project actions, plugins and the plugin store), just left of the diagram list.
   system?: ReactNode
   trailing?: ReactNode
+  // Just right of the [+] that adds a diagram (the list of diagrams).
+  afterAdd?: ReactNode
   diagrams: Diagram[]
   activeId: string | null
   onSelect: (id: string) => void
@@ -152,6 +155,7 @@ export function Tabs({
         <button className="tab-add" aria-label={tr('図を追加')} aria-haspopup="dialog" title={tr('図を追加(Ctrl+N)')} onClick={onAdd}>
           {tr('＋')}
         </button>
+        {afterAdd}
         <span className="sp" />
         {context}
         {context && <span className="head-sep" aria-hidden="true" />}

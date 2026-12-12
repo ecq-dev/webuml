@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, Handle, Position, useInternalNode, useReactFlow, type InternalNode, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react'
+import { BendHandle } from '../../board/BendHandle'
+import { bendAt, shapedLine } from '../../board/linePath'
 import { endKinds, KIND_LABEL, names, typeLabel } from './model'
-import type { DisplayMode, EndKind, Entity, Placement, Relation } from '../../types'
+import type { DisplayMode, EndKind, Entity, LineShape, Placement, Relation } from '../../types'
 import { NoteLinkPath, NoteNode } from '../../board/notes'
 import { boxAt, markDropTarget } from '../../board/useBoard'
 import { tr } from '../../i18n'
@@ -32,6 +34,8 @@ export type RelationRFEdge = Edge<
     onEndMenu: (relationId: string, end: End, x: number, y: number) => void
     // An end dot was taken hold of and is being dragged.
     onGrab?: () => void
+    // Saves a new bend of a curve or an elbow (the handle in the middle of a chosen line); undefined puts it back.
+    onBend?: (shape: LineShape, v: number | undefined) => void
   },
   'relation'
 >
@@ -275,7 +279,45 @@ function geometry(s: InternalNode, t: InternalNode, so = 0, to = 0) {
     path: loop ? `M${p1.x},${p1.y} C${p1.x + bulge},${p1.y} ${p2.x + bulge},${p2.y} ${p2.x},${p2.y}` : bezier,
     lx: loop ? (p1.x + p2.x) / 2 + bulge * 0.75 : bx,
     ly: loop ? (p1.y + p2.y) / 2 : by,
+    loop,
   }
+}
+
+// The line as its look says. An ER line is a curve unless it is set otherwise: the curve that leaves the sides of the tables until it is bent,
+// then one that passes the handle. A line that loops out of one side keeps its loop.
+function shaped(g: ReturnType<typeof geometry>, r: Relation) {
+  const shape: LineShape = r.shape === 'straight' || r.shape === 'elbow' ? r.shape : 'curve'
+  const p1 = { x: g.sx, y: g.sy }
+  const p2 = { x: g.tx, y: g.ty }
+  // Sideways when the line leaves the left or the right side.
+  const across = g.sv.x !== 0
+  if (g.loop) return { shape, path: g.path, lx: g.lx, ly: g.ly, p1, p2, across }
+  if (shape === 'straight') return { shape, path: `M${p1.x},${p1.y} L${p2.x},${p2.y}`, lx: (p1.x + p2.x) / 2, ly: (p1.y + p2.y) / 2, p1, p2, across }
+  if (shape === 'elbow') {
+    const f = r.elbowBend ?? 0.5
+    if (across) {
+      const mx = p1.x + (p2.x - p1.x) * f
+      return { shape, path: `M${p1.x},${p1.y} H${mx} V${p2.y} H${p2.x}`, lx: mx, ly: (p1.y + p2.y) / 2, p1, p2, across }
+    }
+    const my = p1.y + (p2.y - p1.y) * f
+    return { shape, path: `M${p1.x},${p1.y} V${my} H${p2.x} V${p2.y}`, lx: (p1.x + p2.x) / 2, ly: my, p1, p2, across }
+  }
+  if (r.curveBend === undefined) return { shape, path: g.path, lx: g.lx, ly: g.ly, p1, p2, across }
+  const box = { cx: 0, cy: 0, w: 0, h: 0 }
+  const ln = shapedLine('curve', box, box, p1, p2, 0, r.curveBend)
+  return { shape, path: ln.d, lx: ln.mid.x, ly: ln.mid.y, p1, p2, across }
+}
+
+// The bend that makes the line pass `pt` (see shaped).
+function bendTo(sh: ReturnType<typeof shaped>, pt: { x: number; y: number }) {
+  if (sh.shape === 'curve') {
+    const box = { cx: 0, cy: 0, w: 0, h: 0 }
+    return bendAt('curve', box, box, sh.p1, sh.p2, pt)
+  }
+  const span = sh.across ? sh.p2.x - sh.p1.x : sh.p2.y - sh.p1.y
+  if (!span) return 0.5
+  const f = (sh.across ? pt.x - sh.p1.x : pt.y - sh.p1.y) / span
+  return Math.round(Math.min(1, Math.max(0, f)) * 100) / 100
 }
 
 const pathBetween = (x1: number, y1: number, x2: number, y2: number, bend: number) => `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`
@@ -308,6 +350,7 @@ function RelationEdge({ id, source, target, data, selected }: EdgeProps<Relation
   if (!s || !t || !data) return null
 
   const g = geometry(s, t, data.so, data.to)
+  const sh = shaped(g, data.relation)
   const c = endKinds(data.relation)
   const ends = [
     { end: 'from' as const, x: g.sx, y: g.sy },
@@ -338,17 +381,20 @@ function RelationEdge({ id, source, target, data, selected }: EdgeProps<Relation
   const fixed = drag ? (drag.end === 'from' ? { x: g.tx, y: g.ty } : { x: g.sx, y: g.sy }) : null
   return (
     <g className={`rel${selected ? ' sel' : ''}`}>
-      <BaseEdge path={g.path} interactionWidth={44} style={{ ...(drag ? { opacity: 0.25 } : {}), ...(data.dashed ? { strokeDasharray: '7 5' } : {}) }} />
+      <BaseEdge path={sh.path} interactionWidth={44} style={{ ...(drag ? { opacity: 0.25 } : {}), ...(data.dashed ? { strokeDasharray: '7 5' } : {}) }} />
       <g className="marks">
         <Mark kind={c.from} x={g.sx} y={g.sy} v={g.sv} />
         <Mark kind={c.to} x={g.tx} y={g.ty} v={g.tv} />
       </g>
       {data.relation.label && (
-        <text x={g.lx} y={g.ly - 8} className="rel-label">
+        <text x={sh.lx} y={sh.ly - 8} className="rel-label">
           {data.relation.label}
         </text>
       )}
       {drag && fixed && <path className="rel-preview" d={pathBetween(fixed.x, fixed.y, drag.x, drag.y, 40)} />}
+      {selected && !g.loop && sh.shape !== 'straight' && data.onBend && (
+        <BendHandle at={{ x: sh.lx, y: sh.ly }} onMove={(pt) => data.onBend!(sh.shape, bendTo(sh, pt))} onReset={() => data.onBend!(sh.shape, undefined)} />
+      )}
       <EdgeLabelRenderer>
         {ends.map((e) => (
           <div

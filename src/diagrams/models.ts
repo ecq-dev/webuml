@@ -8,6 +8,9 @@ import { overviewModel } from './overview/def'
 import { timingModel } from './timing/def'
 import { flowchartModel } from './flowchart/def'
 import { screenflowModel } from './screenflow/def'
+import { gitbranchModel } from './gitbranch/def'
+import { gitgraphModel } from './gitgraph/def'
+import { wireframeModel } from './wireframe/def'
 import { networkModel } from './network/def'
 import { sysmlActionModel, sysmlInterconnectModel, sysmlRequirementModel, sysmlStateModel, sysmlStructureModel } from './sysml/def'
 import { bddModel, ibdModel, parametricModel, requirementModel } from './sysml1/def'
@@ -21,8 +24,9 @@ import { sequenceModel } from './sequence/def'
 import { stateModel } from './state/def'
 import { mindmapModel } from './mindmap/def'
 import { usecaseModel } from './usecase/def'
+import { tasklistModel } from './tasklist/def'
 
 // The data side of every diagram kind (no React), for reading / writing project files.
 // Adding a kind: its model here and its screens in ./index.ts.
-export const MODELS: DiagramModel[] = [erModel, classModel, objectModel, packageModel, componentModel, compositeModel, deploymentModel, profileModel, usecaseModel, activityModel, stateModel, sequenceModel, communicationModel, overviewModel, timingModel, requirementModel, bddModel, ibdModel, parametricModel, sysmlRequirementModel, sysmlStructureModel, sysmlInterconnectModel, sysmlActionModel, sysmlStateModel, flowchartModel, screenflowModel, networkModel, mindmapModel]
+export const MODELS: DiagramModel[] = [erModel, classModel, objectModel, packageModel, componentModel, compositeModel, deploymentModel, profileModel, usecaseModel, activityModel, stateModel, sequenceModel, communicationModel, overviewModel, timingModel, requirementModel, bddModel, ibdModel, parametricModel, sysmlRequirementModel, sysmlStructureModel, sysmlInterconnectModel, sysmlActionModel, sysmlStateModel, flowchartModel, screenflowModel, wireframeModel, gitbranchModel, gitgraphModel, networkModel, mindmapModel, tasklistModel]
 export const modelOf = (type: DiagramType | string): DiagramModel | undefined => MODELS.find((m) => m.type === type)

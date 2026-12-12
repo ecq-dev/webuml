@@ -1120,6 +1120,23 @@ body {
   --xy-background-color: var(--bg);
   --xy-background-pattern-dots-color-default: var(--line);
 }
+/* The handle in the middle of a chosen curve or elbow (drag to bend it). */
+.bend-handle {
+  fill: var(--accent);
+  stroke: var(--bg);
+  stroke-width: 2px;
+  cursor: grab;
+  pointer-events: all;
+  touch-action: none;
+}
+.bend-mid {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+}
+.bend-handle:active {
+  cursor: grabbing;
+}
 .stage-find {
   position: absolute;
   top: 10px;
@@ -1131,7 +1148,11 @@ body {
   place-items: center;
   padding: 0;
 }
+/* The add icon is on top, the magnifier under it. */
 .stage-find.add {
+  top: 10px;
+}
+.stage-find:not(.add) {
   top: 59px;
 }
 .stage-find svg {
@@ -3296,6 +3317,32 @@ textarea.flow {
   color: var(--dim);
   white-space: pre;
 }
+/* A branch of the history diagram: its name at the left, the line the commits lie on. */
+.bx-lane {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.bx-lane .bx-head {
+  flex: 0 0 112px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  cursor: grab;
+}
+.bx-lane-line {
+  flex: 1;
+  height: 0;
+  border-top: 3px solid var(--ink);
+}
+.react-flow__node.selected .bx-lane {
+  outline: 2px solid var(--accent);
+}
 .bx-label {
   white-space: pre;
   text-align: left;
@@ -4250,4 +4297,985 @@ input.cls-line.sel {
 }
 .badge.srv-badge-tag + .cur-badge {
   margin-left: 4px;
+}
+
+.doc-tool svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
+}
+/* The panel that turns rows copied from a spreadsheet into a Markdown table, under the head of the detail pane. */
+.doc-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+}
+.doc-table p {
+  margin: 0;
+  font-size: 12px;
+}
+.doc-table textarea {
+  min-height: 96px;
+  max-height: 30vh;
+  resize: vertical;
+  font: 12px/1.5 var(--mono);
+  white-space: pre;
+  overflow: auto;
+}
+.doc-table-preview {
+  margin: 0;
+  max-height: 22vh;
+  overflow: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font: 12px/1.5 var(--mono);
+}
+.doc-table .row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* The preview of the detail pane: the Markdown as it will read. */
+.doc-preview {
+  height: 100%;
+  overflow: auto;
+  padding: 12px 16px 24px;
+}
+.md-view {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.md-view > :first-child {
+  margin-top: 0;
+}
+.md-view h1,
+.md-view h2,
+.md-view h3,
+.md-view h4,
+.md-view h5,
+.md-view h6 {
+  margin: 1.2em 0 0.5em;
+  line-height: 1.35;
+}
+.md-view h1 {
+  font-size: 1.5em;
+  padding-bottom: 0.2em;
+  border-bottom: 1px solid var(--line);
+}
+.md-view h2 {
+  font-size: 1.25em;
+  padding-bottom: 0.15em;
+  border-bottom: 1px solid var(--line);
+}
+.md-view h3 {
+  font-size: 1.1em;
+}
+.md-view h4,
+.md-view h5,
+.md-view h6 {
+  font-size: 1em;
+}
+.md-view p,
+.md-view ul,
+.md-view ol,
+.md-view pre,
+.md-view blockquote,
+.md-view .md-table {
+  margin: 0 0 0.9em;
+}
+.md-view ul,
+.md-view ol {
+  padding-left: 1.6em;
+}
+.md-view ul ul,
+.md-view ol ol,
+.md-view ul ol,
+.md-view ol ul {
+  margin: 0.2em 0 0;
+}
+.md-view li.md-task {
+  list-style: none;
+  margin-left: -1.3em;
+}
+.md-view li.md-task input {
+  margin: 0 0.5em 0 0;
+  vertical-align: middle;
+}
+.md-view code {
+  font: 0.9em var(--mono);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--chrome);
+}
+.md-view pre {
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--chrome);
+}
+.md-view pre code {
+  padding: 0;
+  background: none;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.md-view blockquote {
+  padding: 0.1em 1em;
+  border-left: 3px solid var(--line);
+  color: var(--dim);
+}
+.md-view a {
+  color: var(--accent);
+}
+.md-view hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 1.2em 0;
+}
+.md-view .md-table {
+  overflow-x: auto;
+}
+.md-view table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.md-view th,
+.md-view td {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+}
+.md-view th {
+  background: var(--chrome);
+  text-align: left;
+}
+
+/* A part of a screen layout (wireframe): drawn plain, like a sketch. */
+.bx-widget {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 4px 10px;
+  font-size: 13px;
+  background: var(--surface);
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.react-flow__node.selected .bx-widget {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.bx-w-text,
+.bx-w-checkbox .bx-w-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bx-w-header {
+  background: color-mix(in srgb, var(--ink) 14%, var(--surface));
+  font-weight: 700;
+  border-radius: 0;
+}
+.bx-w-text,
+.bx-w-checkbox {
+  border-color: transparent;
+  background: transparent;
+}
+.bx-w-button {
+  justify-content: center;
+  background: var(--ink);
+  color: var(--surface);
+  font-weight: 700;
+  border-radius: 8px;
+}
+.bx-w-input,
+.bx-w-select {
+  color: var(--dim);
+  border-radius: 4px;
+}
+.bx-w-select {
+  justify-content: space-between;
+}
+.bx-w-caret {
+  font-style: normal;
+}
+.bx-w-image {
+  position: relative;
+  justify-content: center;
+  color: var(--dim);
+}
+.bx-w-cross {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 1;
+  opacity: 0.6;
+}
+.bx-w-image .bx-w-text {
+  position: relative;
+  padding: 0 6px;
+  background: var(--surface);
+}
+.bx-w-box {
+  flex: 0 0 14px;
+  height: 14px;
+  margin-right: 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+}
+.bx-w-list {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+}
+.bx-w-list .bx-w-text {
+  padding: 5px 10px;
+  font-weight: 700;
+  border-bottom: 1.5px solid var(--ink);
+}
+.bx-w-rows div {
+  min-height: 24px;
+  padding: 4px 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
+}
+.bx-w-tabs {
+  padding: 0;
+  border-radius: 0;
+}
+.bx-w-tabrow {
+  display: flex;
+  width: 100%;
+  align-self: stretch;
+}
+.bx-w-tabrow span {
+  flex: 1;
+  padding: 9px 6px;
+  text-align: center;
+  border-right: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
+}
+.bx-w-tabrow span.on {
+  background: color-mix(in srgb, var(--ink) 14%, var(--surface));
+  font-weight: 700;
+}
+
+/* Task list diagram and the task form */
+.tasklist {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 14px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--bg);
+}
+.tl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+.tl-ctl {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.tl-stats {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow-x: auto;
+  padding: 2px 0 6px;
+}
+.tl-stats b {
+  font-weight: 600;
+  color: var(--fg);
+}
+.task-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.task-row > .f {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.task-origin {
+  font-size: 12px;
+}
+.task-pick {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.task-actions {
+  margin-top: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tl-search {
+  flex: 1 1 220px;
+  min-width: 160px;
+  max-width: 420px;
+}
+.tl-selbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tl-tablewrap {
+  overflow: auto;
+  flex: 0 1 auto;
+  min-height: 160px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tl-table th,
+.tl-table td {
+  padding: 5px 8px;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.tl-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--chrome);
+  color: var(--dim);
+  font-weight: 600;
+  font-size: 12px;
+}
+.tl-table .tl-grp th {
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface));
+  font-size: 12px;
+}
+.tl-table td.c-title {
+  min-width: 180px;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.tl-table td.c-from {
+  min-width: 160px;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+/* Every line is the same height, so that only the lines in view need to be drawn. */
+.tl-table tbody tr {
+  height: 38px;
+}
+.tl-table tbody td,
+.tl-table tbody th {
+  box-sizing: border-box;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.tl-table tr.tl-pad td {
+  padding: 0;
+  border: 0;
+}
+.tl-table .c-sel {
+  width: 28px;
+}
+.tl-table td.c-status select {
+  width: auto;
+  padding: 2px 4px;
+}
+.tl-row {
+  cursor: pointer;
+}
+.tl-row:hover {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.tl-row.active {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+.tl-row.chosen {
+  background: color-mix(in srgb, var(--accent) 24%, var(--surface));
+}
+.tl-row.done td.c-title {
+  text-decoration: line-through;
+  color: var(--dim);
+}
+.tl-table td.c-prio.high,
+.tl-table td.c-prio.urgent {
+  color: var(--danger);
+  font-weight: 700;
+}
+.tl-md {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--dim);
+}
+.tl-hint {
+  margin: 0;
+  font-size: 12px;
+}
+.task-bubble {
+  position: fixed;
+  z-index: 19;
+  overflow: auto;
+  padding: 12px;
+  background: var(--chrome);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+.task-note-head {
+  justify-content: space-between;
+  align-items: center;
+}
+.task-preview {
+  min-height: 90px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+}
+.tl-csv-bubble {
+  width: 340px;
+}
+.tl-csv-note {
+  margin: 0;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.task-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.task-settings-note {
+  margin: 0;
+  font-size: 12px;
+}
+.tf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tf-head > input {
+  flex: 1;
+  font-weight: 600;
+}
+.tf-options {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.5;
+}
+.tf-field > .row > input {
+  flex: 1;
+  min-width: 0;
+}
+.tf-add {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.task-fields > .f {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.tl-table .c-field {
+  white-space: nowrap;
+}
+
+.kind-tool.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.task-columns {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.task-columns ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.task-columns label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-progress input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.task-progress-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+}
+
+.task-bulk {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+.bulk-row {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.bulk-on {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bulk-ctl {
+  min-width: 0;
+}
+.bulk-ctl > *:not(datalist) {
+  width: 100%;
+  box-sizing: border-box;
+}
+.bulk-ctl[aria-disabled='true'] {
+  opacity: 0.5;
+}
+.bulk-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bulk-progress input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.bulk-actions {
+  justify-content: flex-end;
+}
+
+.tasklist > * {
+  flex-shrink: 0;
+}
+.tasklist > .tl-tablewrap {
+  flex-shrink: 1;
+}
+
+.tl-st {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+}
+.tl-st.doing {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.tl-st.done {
+  color: var(--dim);
+}
+
+.tl-ai {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* The Gantt chart of the task list */
+.tl-gantt {
+  --gantt-off: color-mix(in srgb, var(--ink) 6%, transparent);
+  overflow: auto;
+  flex: 0 1 auto;
+  min-height: 160px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tg-inner {
+  position: relative;
+  font-size: 12px;
+}
+.tg-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+  color: var(--dim);
+  font-weight: 600;
+}
+.tg-corner {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0;
+  display: flex;
+  align-items: flex-end;
+  padding-bottom: 4px;
+  background: var(--chrome);
+  border-right: 1px solid var(--line);
+}
+.tg-month,
+.tg-day {
+  position: absolute;
+  white-space: nowrap;
+}
+.tg-month {
+  top: 3px;
+  padding-left: 4px;
+}
+.tg-day {
+  top: 24px;
+  text-align: center;
+  font-weight: 400;
+  overflow: hidden;
+}
+.tg-day.off {
+  opacity: 0.55;
+}
+.tg-grid {
+  position: absolute;
+  bottom: 0;
+  pointer-events: none;
+}
+.tg-today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  opacity: 0.8;
+}
+.tg-row {
+  position: absolute;
+  left: 0;
+  border-bottom: 1px solid var(--line);
+  box-sizing: border-box;
+  cursor: pointer;
+}
+.tg-row.active .tg-name,
+.tg-row.chosen .tg-name {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+.tg-row.done .tg-title {
+  opacity: 0.6;
+}
+.tg-name {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+.tg-cell {
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+.tg-title {
+  font-weight: 600;
+}
+.tg-grpname {
+  padding: 0 8px;
+  font-weight: 600;
+}
+.tg-corner .tg-cell {
+  font-weight: 600;
+  font-size: 11px;
+}
+.tg-grp {
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface));
+  cursor: default;
+}
+.tg-grp .tg-name {
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface));
+}
+.tg-bar {
+  position: absolute;
+  top: 7px;
+  height: 16px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+}
+.tg-bar.done {
+  border-color: var(--dim);
+  background: color-mix(in srgb, var(--dim) 25%, var(--surface));
+}
+.tg-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, var(--accent) 65%, transparent);
+}
+.tg-bar.done .tg-fill {
+  background: color-mix(in srgb, var(--dim) 55%, transparent);
+}
+.tg-nodate {
+  position: sticky;
+  left: 248px;
+  line-height: 29px;
+  font-size: 11px;
+}
+
+/* The actual effort: a thin bar under the bar of the task, on each day worked (as wide as the share of a person-day) */
+.tg-actual {
+  position: absolute;
+  top: 24px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--warn, #d97706);
+}
+.work-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.work-row {
+  display: grid;
+  grid-template-columns: 128px 72px minmax(70px, 1fr) minmax(70px, 1.2fr) auto;
+  gap: 4px;
+  align-items: center;
+}
+.work-row input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.work-over {
+  color: var(--danger);
+  font-weight: 600;
+}
+.work-empty {
+  margin: 0;
+}
+.work-toggle.on {
+  border-color: var(--accent);
+}
+.tl-work {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tl-work .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tg-off {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--gantt-off);
+}
+.tg-off.hol {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+.tg-day.hol {
+  color: var(--danger);
+  opacity: 1;
+}
+.hol-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 160px;
+  overflow: auto;
+  font-size: 12px;
+}
+.hol-list li {
+  display: flex;
+  gap: 8px;
+}
+.hol-row {
+  display: grid;
+  grid-template-columns: 128px 78px minmax(60px, 1fr) auto;
+  gap: 4px;
+  align-items: center;
+}
+.hol-row input,
+.hol-row select {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.tg-wd {
+  position: absolute;
+  top: 22px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tg-wd.hol {
+  color: var(--danger);
+}
+.tg-wd.sat {
+  color: var(--accent);
+}
+
+.parts-row {
+  display: grid;
+  grid-template-columns: 18px 140px minmax(70px, 1fr) auto;
+  gap: 4px;
+  align-items: center;
+}
+.parts-row input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.periods-row {
+  display: grid;
+  grid-template-columns: 18px minmax(120px, 1fr) 10px minmax(120px, 1fr) auto;
+  gap: 4px;
+  align-items: center;
+}
+.periods-row input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Bars are dragged in the day scale: the body moves the period, the grips at the ends change its start or its end. */
+.tg-bar.drag {
+  cursor: grab;
+  touch-action: none;
+}
+.tg-bar.dragging {
+  cursor: grabbing;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+  z-index: 3;
+}
+.tg-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.tg-grip.l {
+  left: 0;
+}
+.tg-grip.r {
+  right: 0;
+}
+
+/* The levels the work log is grouped by: chips that can be moved and removed. */
+.work-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.work-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 12px;
+}
+.work-level-n {
+  color: var(--muted, var(--ink));
+  opacity: 0.6;
+}
+.work-level .icon-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 9px;
+  line-height: 1;
+}
+.tl-table tr.work-group td {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ink) 5%, var(--surface));
+}
+
+.tl-bar .work-add {
+  width: auto;
+  max-width: 180px;
+  flex: none;
 }

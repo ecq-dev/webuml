@@ -53,5 +53,5 @@ export function QuickBar({
     })),
     ...(extra ?? []),
   ]
-  return <IconBar x={x} y={y} items={items} paint={paint} line={kind === 'relation'} onClose={onClose} />
+  return <IconBar x={x} y={y} items={items} paint={paint} noColor line={kind === 'relation'} onClose={onClose} />
 }

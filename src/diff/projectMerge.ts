@@ -44,6 +44,8 @@ const AREA: Record<string, () => string> = {
   actors: () => tr('アクター'),
   useCases: () => tr('ユースケース'),
   diagrams: () => tr('図'),
+  tasks: () => tr('タスク'),
+  taskFields: () => tr('タスクの区分'),
   rules: () => tr('設計のルール'),
 }
 

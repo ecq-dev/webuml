@@ -1,4 +1,5 @@
 import type { ActivityDiagram, ActivityFlow, ActivityKind, ActivityLane, ActivityNode } from '../../types'
+import { lookOf } from '../../board/linePath'
 import { tr } from '../../i18n'
 import { uid } from '../../util'
 import { normalizeNotes } from '../../board/noteData'
@@ -93,7 +94,7 @@ export const normalizeActivityDiagram = (raw: Record<string, any>, base: { id: s
     x: n.x ?? 0,
     y: n.y ?? 0,
   })),
-  flows: (raw.flows ?? []).map((f: Partial<ActivityFlow>): ActivityFlow => ({ id: f.id ?? uid(), detail: f.detail ?? '', from: f.from ?? '', to: f.to ?? '', guard: f.guard ?? '' })),
+  flows: (raw.flows ?? []).map((f: Partial<ActivityFlow>): ActivityFlow => ({ id: f.id ?? uid(), detail: f.detail ?? '', from: f.from ?? '', to: f.to ?? '', guard: f.guard ?? '', ...lookOf(f) })),
   lanes: (raw.lanes ?? []).map((l: Partial<ActivityLane>, i: number): ActivityLane => ({
     id: l.id ?? uid(),
     detail: l.detail ?? '',

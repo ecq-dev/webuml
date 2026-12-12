@@ -143,7 +143,14 @@ export function client(f: Fetch = (...a) => fetch(...a)) {
     },
     // What changed between a snapshot and now (or two snapshots): Markdown, to read and to hand to an AI.
     async diff(s: Server, projectId: string, from: string, to = 'current'): Promise<{ from: string; to: string; markdown: string; changes: unknown[] }> {
-      return (await call<{ from: string; to: string; markdown: string; changes: unknown[] }>(f, s, 'GET', `/projects/${encodeURIComponent(projectId)}/diff?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)).data
+      return (
+        await call<{ from: string; to: string; markdown: string; changes: unknown[] }>(
+          f,
+          s,
+          'GET',
+          `/projects/${encodeURIComponent(projectId)}/diff?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+        )
+      ).data
     },
     // Goes back to a snapshot (the state before is kept as an automatic snapshot). Returns the new rev.
     async restoreSnapshot(s: Server, projectId: string, id: string): Promise<number> {
@@ -202,6 +209,10 @@ export function client(f: Fetch = (...a) => fetch(...a)) {
       await call<any>(f, s, 'DELETE', `/tokens/${encodeURIComponent(id)}`)
     },
     logout: (s: Server) => call(f, s, 'POST', '/auth/logout').then(() => {}),
+    // Tells the server which project this app has open (null: none), so that changes made through MCP go only to it.
+    async open(s: Server, projectId: string | null): Promise<void> {
+      await call(f, s, 'PUT', '/presence', { body: { projectId } })
+    },
     async projects(s: Server): Promise<RemoteProject[]> {
       return (await call<RemoteProject[]>(f, s, 'GET', '/projects')).data
     },
@@ -211,7 +222,12 @@ export function client(f: Fetch = (...a) => fetch(...a)) {
     },
     // The project without its Markdown, and the texts that changed after `since` (a rev the caller has).
     async changes(s: Server, id: string, since: number): Promise<{ core: Project; rev: number; role: Role; docs: { upserts: DocRow[]; deletes: Pick<DocRow, 'diagramId' | 'objectId'>[] } }> {
-      const { data } = await call<{ project: Record<string, any>; rev: number; role: Role; docs: { upserts: DocRow[]; deletes: Pick<DocRow, 'diagramId' | 'objectId'>[] } }>(f, s, 'GET', `/projects/${encodeURIComponent(id)}/changes?since=${since}`)
+      const { data } = await call<{ project: Record<string, any>; rev: number; role: Role; docs: { upserts: DocRow[]; deletes: Pick<DocRow, 'diagramId' | 'objectId'>[] } }>(
+        f,
+        s,
+        'GET',
+        `/projects/${encodeURIComponent(id)}/changes?since=${since}`,
+      )
       return { core: migrate(data.project), rev: data.rev, role: data.role, docs: data.docs }
     },
     async create(s: Server, p: Project): Promise<number> {

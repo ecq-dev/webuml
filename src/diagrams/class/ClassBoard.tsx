@@ -99,6 +99,7 @@ const spec: GraphSpec<ClassBox, ClassRelation, ClassPackage> = {
     selected: o.selected,
     measured: o.measured,
   }),
+  lineShapes: true,
   rfEdge: (r, _a, _b, selected, _i, _d, edit) => ({
     id: r.id,
     source: r.from,

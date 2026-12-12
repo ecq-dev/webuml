@@ -13,7 +13,8 @@ describe.each(MODELS.map((k) => [k.type, k] as const))('diagram kind %s', (type,
     expect(kind.icon).toBeTruthy()
     expect(kind.group).toBeTruthy()
   })
-  it('can be written as code (PlantUML or Mermaid)', () => {
+  // The task list writes CSV from its own screen instead.
+  it.skipIf(type === 'tasklist')('can be written as code (PlantUML or Mermaid)', () => {
     expect(kind.exports.some((f) => f.ext === '.puml' || f.ext === '.mmd')).toBe(true)
   })
   it('creates a diagram that survives saving and opening unchanged', () => {
@@ -90,6 +91,8 @@ describe('the introduction pages', () => {
     const counts = [...pages[file].matchAll(/(\d+)種類/g)].map((m) => Number(m[1]))
     expect(counts.length).toBeGreaterThan(0)
     // "ER diagrams and N-1 more" counts one less.
-    for (const n of counts) expect([MODELS.length, MODELS.length - 1]).toContain(n)
+    // The task list is a list of the tasks, not a diagram that is drawn: it is not counted in the pages.
+    const drawn = MODELS.filter((m) => m.group !== 'task').length
+    for (const n of counts) expect([drawn, drawn - 1]).toContain(n)
   })
 })

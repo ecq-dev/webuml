@@ -7,8 +7,8 @@ import type { DiagramType } from './types'
 
 // Choosing the kind of a new diagram: the families (UML, ...) as tabs, starting with the family of the open diagram.
 export function NewDiagramDialog({ current, first, onNew, onClose }: { current?: DiagramType; first?: boolean; onNew: (type: DiagramType) => void; onClose: () => void }) {
-  const [family, setFamily] = useState(() => KIND_FAMILIES.find((f) => f.groups.some((g) => g.kinds.some((k) => k.type === current)))?.id ?? KIND_FAMILIES[0].id)
-  const shown = KIND_FAMILIES.find((f) => f.id === family) ?? KIND_FAMILIES[0]
+  const [family, setFamily] = useState(() => KIND_FAMILIES.find((f) => f.groups.some((g) => g.kinds.some((k) => k.type === current)))?.id ?? 'uml')
+  const shown = KIND_FAMILIES.find((f) => f.id === family) ?? KIND_FAMILIES.find((f) => f.id === 'uml') ?? KIND_FAMILIES[0]
   return (
     <Modal title={first ? tr('最初に描く図の種類') : tr('新規作成する図の種類')} wide onClose={onClose}>
       {first && <p className="dim">{tr('対応している図の一覧です。選ぶと、その図で始まります(図はあとからいくつでも追加できます。選ばずに閉じると、ER図で始まります)')}</p>}

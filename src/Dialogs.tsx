@@ -231,6 +231,7 @@ export function DiagramsDialog({
   onCopy,
   onRename,
   onDelete,
+  onOpenTasks,
   onClose,
 }: {
   diagrams: Diagram[]
@@ -239,6 +240,8 @@ export function DiagramsDialog({
   onCopy: (id: string) => void
   onRename: (id: string, name: string) => void
   onDelete: (id: string) => void
+  // Opens the task list of the project (made when there is none).
+  onOpenTasks: () => void
   onClose: () => void
 }) {
   const [mode, setMode] = useState<{ kind: 'rename' | 'delete'; id: string } | null>(null)
@@ -263,6 +266,17 @@ export function DiagramsDialog({
           }
         }}
       />
+      <div className="row">
+        <button
+          className="btn"
+          onClick={() => {
+            onOpenTasks()
+            onClose()
+          }}
+        >
+          {tr('タスク一覧を開く')}
+        </button>
+      </div>
       <div className="plist scroll">
         {word && !first && <div className="dim">{tr('該当する図はありません')}</div>}
         {KIND_LIST.map((k) => {
@@ -328,9 +342,11 @@ export function DiagramsDialog({
                           <button className="btn icon" onClick={() => setMode({ kind: 'rename', id: d.id })} aria-label={tr('名前変更')} title={tr('名前変更')}>
                             <Ic path={IC.edit} />
                           </button>
-                          <button className="btn icon" onClick={() => onCopy(d.id)} aria-label={tr('コピー')} title={tr('コピー')}>
-                            <Ic path={IC.copy} />
-                          </button>
+                          {d.type !== 'tasklist' && (
+                            <button className="btn icon" onClick={() => onCopy(d.id)} aria-label={tr('コピー')} title={tr('コピー')}>
+                              <Ic path={IC.copy} />
+                            </button>
+                          )}
                           <button className="btn icon danger" disabled={diagrams.length <= 1} onClick={() => setMode({ kind: 'delete', id: d.id })} aria-label={tr('削除')} title={tr('削除')}>
                             <Ic path={IC.del} />
                           </button>

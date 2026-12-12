@@ -1,4 +1,5 @@
 import { BaseEdge, EdgeLabelRenderer, Handle, NodeResizeControl, Position, useInternalNode, useStore, type Edge, type EdgeProps, type InternalNode, type Node, type NodeProps } from '@xyflow/react'
+import { lookedLine, LookHandle, type LookData } from '../../board/BendHandle'
 import { createContext, useContext, useState } from 'react'
 import type { ClassBox, ClassPackage, ClassRelation } from '../../types'
 import { NoteLinkPath, NoteNode, type NoteRFNode } from '../../board/notes'
@@ -7,7 +8,7 @@ import { membersOf, type Member, type MemberKind } from './rows'
 
 export type ClassRFNode = Node<{ box: ClassBox; show: 'all' | 'attrs' | 'name'; setFold: (fold: boolean) => void }, 'class'>
 export type PackageRFNode = Node<{ pkg: ClassPackage; onResizeStart: () => void }, 'pkg'>
-export type ClassRFEdge = Edge<{ rel: ClassRelation; setBend: (bend: ClassRelation['bend']) => void }, 'classrel'>
+export type ClassRFEdge = Edge<{ rel: ClassRelation; setBend: (bend: ClassRelation['bend']) => void; look?: LookData }, 'classrel'>
 export type ClassNoteLinkEdge = Edge<{ noteId: string; targetId: string; kind: 'node' | 'link'; relTo?: string }, 'classnotelink'>
 export type ClassAnyNode = ClassRFNode | PackageRFNode | NoteRFNode
 
@@ -155,15 +156,20 @@ function ClassRelEdge({ id, source, target, data, selected }: EdgeProps<ClassRFE
   const { rel } = data
   const a = boxOf(s)
   const b = boxOf(t)
-  const bend = held ?? rel.bend
+  // A curve or an elbow (the look of the line); a straight line may have a bend point of its own (rel.bend).
+  const curved = !!data.look?.shape && data.look.shape !== 'straight'
+  const bend = curved ? null : (held ?? rel.bend)
   const centre = { x: (a.cx + b.cx) / 2, y: (a.cy + b.cy) / 2 }
   const via = bend ? { x: centre.x + bend.x, y: centre.y + bend.y } : null
-  const p1 = edgePoint(a, via?.x ?? b.cx, via?.y ?? b.cy)
-  const p2 = edgePoint(b, via?.x ?? a.cx, via?.y ?? a.cy)
-  // The direction at each end: the whole line, or the two legs of a bent one.
+  const q1 = edgePoint(a, via?.x ?? b.cx, via?.y ?? b.cy)
+  const q2 = edgePoint(b, via?.x ?? a.cx, via?.y ?? a.cy)
+  const { shape, ln } = lookedLine(data.look, a, b, q1, q2)
+  const p1 = curved ? ln.start : q1
+  const p2 = curved ? ln.end : q2
+  // The direction at each end: the whole line, the two legs of a bent one, or the ends of a curve or an elbow.
   const dir = (from: { x: number; y: number }, to: { x: number; y: number }) => Math.atan2(to.y - from.y, to.x - from.x)
-  const ang1 = dir(p1, via ?? p2)
-  const ang2 = dir(via ?? p1, p2)
+  const ang1 = curved ? ln.startAngle : dir(p1, via ?? p2)
+  const ang2 = curved ? ln.angle : dir(via ?? p1, p2)
   const [c1, s1, c2, s2] = [Math.cos(ang1), Math.sin(ang1), Math.cos(ang2), Math.sin(ang2)]
   // A point `along` units from p2 back along its leg, `side` units to the left of the line.
   const at2 = (along: number, side: number) => ({ x: p2.x - c2 * along + s2 * side, y: p2.y - s2 * along - c2 * side })
@@ -176,7 +182,7 @@ function ClassRelEdge({ id, source, target, data, selected }: EdgeProps<ClassRFE
   const diamond = rel.type === 'aggregation' || rel.type === 'composition'
   const lineEnd = hollowEnd ? at2(14, 0) : p2
   const lineStart = diamond ? at1(18, 0) : p1
-  const mid = via ?? { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }
+  const mid = curved ? ln.mid : (via ?? { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 })
   // Beside an end: multiplicity on one side of the line, the role on the other.
   const near = (p: { x: number; y: number }, towards: 1 | -1, side: 1 | -1, c: number, sn: number) => ({ x: p.x + c * 18 * towards - sn * 12 * side, y: p.y + sn * 18 * towards + c * 12 * side })
   const label = (text: string, p: { x: number; y: number }, cls = '') =>
@@ -185,7 +191,10 @@ function ClassRelEdge({ id, source, target, data, selected }: EdgeProps<ClassRFE
         {text}
       </div>
     )
-  const path = `M${lineStart.x},${lineStart.y}${via ? ` L${via.x},${via.y}` : ''} L${lineEnd.x},${lineEnd.y}`
+  // A curve or an elbow is cut short at the ends the same way (the marks are drawn over them).
+  const path = curved
+    ? lookedLine(data.look, a, b, q1, q2, hollowEnd ? 14 : 0).ln.d.replace(/^M[^ QL]+/, `M${lineStart.x},${lineStart.y}`)
+    : `M${lineStart.x},${lineStart.y}${via ? ` L${via.x},${via.y}` : ''} L${lineEnd.x},${lineEnd.y}`
   // Drag the dot on the middle of a chosen line to bend it; a double click straightens it.
   const dragBend = (e: React.PointerEvent) => {
     e.stopPropagation()
@@ -217,7 +226,8 @@ function ClassRelEdge({ id, source, target, data, selected }: EdgeProps<ClassRFE
       {openEnd && <polyline className="arrow" points={pts(at2(12, 6), p2, at2(12, -6))} />}
       {diamond && <polygon className={rel.type === 'composition' ? 'dia fill' : 'dia'} points={pts(p1, at1(9, 5), at1(18, 0), at1(9, -5))} />}
       {joint && <line className="cls-via" x1={mid.x} y1={mid.y} x2={joint.x} y2={joint.y} />}
-      {selected && <circle className="cls-bend nodrag nopan" cx={mid.x} cy={mid.y} r="6" onPointerDown={dragBend} onDoubleClick={() => data.setBend(null)} />}
+      {selected && !curved && <circle className="cls-bend nodrag nopan" cx={mid.x} cy={mid.y} r="6" onPointerDown={dragBend} onDoubleClick={() => data.setBend(null)} />}
+      <LookHandle look={data.look} shape={shape} selected={selected} a={a} b={b} p1={q1} p2={q2} at={ln.mid} free={curved} />
       <EdgeLabelRenderer>
         {label(rel.label, { x: mid.x, y: mid.y - (selected ? 14 : 0) })}
         {label(rel.fromMult, near(p1, 1, 1, c1, s1))}

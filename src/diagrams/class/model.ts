@@ -1,4 +1,5 @@
 import type { ClassBox, ClassDiagram, ClassKind, ClassPackage, ClassRelation } from '../../types'
+import { lookOf } from '../../board/linePath'
 import { tr } from '../../i18n'
 import { uid } from '../../util'
 import { normalizeNotes } from '../../board/noteData'
@@ -121,6 +122,7 @@ export const normalizeClassDiagram = (raw: Record<string, any>, base: { id: stri
     toRole: r.toRole ?? '',
     via: r.via ?? '',
     bend: r.bend && typeof r.bend.x === 'number' && typeof r.bend.y === 'number' ? { x: r.bend.x, y: r.bend.y } : null,
+    ...lookOf(r),
   })),
   packages: (raw.packages ?? []).map((p: Partial<ClassPackage>): ClassPackage => ({
     id: p.id ?? uid(),

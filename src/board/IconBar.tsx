@@ -9,8 +9,8 @@ const PER_ROW = 6
 const ICON_W = 58
 const ICON_H = 56
 
-// Every icon bar numbers the same things the same way, so a number can be learned once: 1 edit, 2 colour, 3 duplicate, 4 delete (or take it
-// off the diagram), 5 memo. A bar without one of them leaves its number unused. Everything else follows as 6, 7, 8, 9, 0.
+// Every icon bar numbers the same things the same way, so a number can be learned once: 1 edit, 2 colour, 3 duplicate, 5 memo. A bar without
+// one of them leaves its number unused. Everything else follows as 6, 7, 8, 9. Delete (or take it off the diagram) comes last, as 0.
 // Pressing the number does what the icon does. Where several bars are open, the newest answers.
 const KEYS = '1234567890'
 const STANDARD = ['edit', 'paint', 'copy', 'delete', 'memo'] as const
@@ -33,7 +33,24 @@ const bars: object[] = []
 export type IconItem = { key: string; label: string; path: string; onClick: () => void; disabled?: boolean; on?: boolean; std?: StandardIcon }
 
 // The icons in the order of their numbers (the standard ones first, at their fixed numbers), each with its number. The colour icon is `item: null`.
-export function numbered(items: IconItem[], paint: boolean): { item: IconItem | null; num: string }[] {
+export function numbered(items: IconItem[], paint: boolean, hold = false): { item: IconItem | null; num: string }[] {
+  // The bar a long press opens has numbers of its own: 1 colour, 2 memo, F2 edit (Enter, anywhere), F3 Markdown (the key that opens it anywhere), the rest from 3, and 0 delete.
+  if (hold) {
+    const kind = (it: IconItem) => (it.key === 'doc' ? 'doc' : (it.std ?? STANDARD_OF[it.key]))
+    const memo = items.find((it) => kind(it) === 'memo')
+    const doc = items.find((it) => kind(it) === 'doc')
+    const edit = items.find((it) => kind(it) === 'edit')
+    const del = items.find((it) => kind(it) === 'delete')
+    const rest = items.filter((it) => it !== memo && it !== doc && it !== edit && it !== del)
+    const out: { item: IconItem | null; num: string }[] = []
+    if (paint) out.push({ item: null, num: '1' })
+    if (memo) out.push({ item: memo, num: '2' })
+    if (edit) out.push({ item: edit, num: 'F2' })
+    if (doc) out.push({ item: doc, num: 'F3' })
+    rest.forEach((it, i) => out.push({ item: it, num: '3456789'[i] ?? '' }))
+    if (del) out.push({ item: del, num: '0' })
+    return out
+  }
   const taken = new Map<StandardIcon, IconItem | null>()
   const rest: IconItem[] = []
   if (paint) taken.set('paint', null)
@@ -43,8 +60,11 @@ export function numbered(items: IconItem[], paint: boolean): { item: IconItem | 
     else rest.push(it)
   }
   const out: { item: IconItem | null; num: string }[] = []
-  STANDARD.forEach((std, i) => taken.has(std) && out.push({ item: taken.get(std)!, num: KEYS[i] }))
-  rest.forEach((it, i) => out.push({ item: it, num: KEYS[STANDARD.length + i] ?? '' }))
+  const del = taken.get('delete')
+  STANDARD.forEach((std, i) => std !== 'delete' && taken.has(std) && out.push({ item: taken.get(std)!, num: KEYS[i] }))
+  // 0 is the delete icon's when the bar has one.
+  rest.forEach((it, i) => out.push({ item: it, num: (del ? '6789' : '67890')[i] ?? '' }))
+  if (del) out.push({ item: del, num: '0' })
   return out
 }
 
@@ -80,6 +100,8 @@ export function IconBar({
   paint,
   line,
   fillOnly,
+  noColor,
+  hold,
 }: {
   x: number
   y: number
@@ -87,6 +109,10 @@ export function IconBar({
   paint?: string[]
   line?: boolean
   fillOnly?: boolean
+  // No colour icon (the objects' colours are changed from the bar a long press opens); `paint` still says which object is chosen.
+  noColor?: boolean
+  // The bar a long press opens (its own numbers).
+  hold?: boolean
   // Letting go is done by pressing anywhere else, so there is no icon for it (callers may still pass these).
   onClose?: () => void
   noClose?: boolean
@@ -105,24 +131,34 @@ export function IconBar({
   const paletteOpen = useRef(false)
   paletteOpen.current = palette
   const latest = useRef<Record<string, (() => void) | undefined>>({})
-  const order = numbered(items, !!paint)
+  const order = numbered(items, !!paint && !noColor, hold)
   // What each number does now.
   latest.current = Object.fromEntries(order.filter((o) => o.num).map((o) => [o.num, o.item ? (o.item.disabled ? undefined : o.item.onClick) : () => setPalette((v) => !v)]))
+  // F2 is the edit icon's key (Enter's twin) whatever its number is.
+  const editItem = order.find((o) => o.item && (o.item.std ?? STANDARD_OF[o.item.key]) === 'edit')?.item
+  if (editItem && !latest.current.F2) latest.current.F2 = editItem.disabled ? undefined : editItem.onClick
   useEffect(() => {
     const id = me.current
     bars.push(id)
     const onKey = (e: KeyboardEvent) => {
       if (paletteOpen.current || bars[bars.length - 1] !== id || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return
-      if (e.key.length !== 1 || !KEYS.includes(e.key)) return
+      // F2 (edit) and F3 (Markdown) work anywhere (shortcuts.ts); while this bar is open they are the bar's own icons, so they are taken here first.
+      const f2 = e.key === 'F2' || e.key === 'F3'
+      // The function keys are read in the capture phase, the numbers as before (in the bubble phase).
+      if (f2 !== (e.eventPhase === Event.CAPTURING_PHASE)) return
+      if (!f2 && (e.key.length !== 1 || !KEYS.includes(e.key))) return
       const el = e.target as HTMLElement
-      if (isTyping(el)) return
+      if (!f2 && isTyping(el)) return
       const run = latest.current[e.key]
       if (!run) return
       e.preventDefault()
+      if (f2) e.stopImmediatePropagation()
       run()
     }
+    window.addEventListener('keydown', onKey, true)
     window.addEventListener('keydown', onKey)
     return () => {
+      window.removeEventListener('keydown', onKey, true)
       window.removeEventListener('keydown', onKey)
       bars.splice(bars.indexOf(id), 1)
     }
@@ -160,7 +196,7 @@ export function IconBar({
           </button>
         ),
       )}
-      {paint && palette && <ColorPanel ids={paint} line={line} fillOnly={fillOnly} />}
+      {paint && !noColor && palette && <ColorPanel ids={paint} line={line} fillOnly={fillOnly} />}
     </div>
   )
 }

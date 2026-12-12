@@ -43,11 +43,13 @@ const spec: GraphSpec<StateNode, StateTransition> = {
     const holds = n.w > 0 && o.nodes.some((m) => m.id !== n.id && holdsCentre(n, m, NODE_SIZE))
     const base = { id: n.id, type: 'st', position: { x: n.x, y: n.y }, data: { node: n, holds, onResizeStart: o.checkpoint }, selected: o.selected }
     if (n.w <= 0) return { ...base, measured: o.measured }
-    const sized = { ...base, width: n.w, height: n.h }
+    // `measured` is given too: without it React Flow forgets where the handles are each time the box is rebuilt (a drag), and the lines to it vanish until the diagram is opened again.
+    const sized = { ...base, width: n.w, height: n.h, measured: { width: n.w, height: n.h } }
     // A state that holds others lies behind them (smaller ones above larger ones); only its head and grip take the pointer (see .st-container).
     return holds ? { ...sized, zIndex: containerLayer(n), className: 'st-container', dragHandle: '.st-head' } : sized
   },
   containers: { size: (n) => (n.w > 0 ? { width: n.w, height: n.h } : undefined), resized: (_n, s) => ({ w: Math.round(s.width), h: Math.round(s.height) }) },
+  lineShapes: true,
   rfEdge: (t, a, b, selected, _i, d) => ({
     id: t.id,
     source: t.from,

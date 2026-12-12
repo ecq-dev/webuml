@@ -84,7 +84,7 @@ export interface Placement {
   pkOnly?: boolean // show only PK columns, with a "…" row standing in for the rest
 }
 
-export interface Relation {
+export interface Relation extends LineLook {
   id: string
   // Free text about it (optional).
   detail?: string
@@ -117,7 +117,8 @@ export interface Note {
 }
 
 // Where a kind stands in the menu.
-export type DiagramGroup = 'data' | 'structure' | 'behavior' | 'interaction' | 'flow' | 'system' | 'sysml1-requirement' | 'sysml1-structure' | 'sysml-requirement' | 'sysml-structure' | 'sysml-behavior' | 'other'
+export type DiagramGroup =
+  'data' | 'structure' | 'behavior' | 'interaction' | 'flow' | 'system' | 'sysml1-requirement' | 'sysml1-structure' | 'sysml-requirement' | 'sysml-structure' | 'sysml-behavior' | 'other' | 'task'
 
 // A pointer to another diagram, or to an element in it (see diagrams/links.ts).
 export interface DiagramLink {
@@ -125,7 +126,22 @@ export interface DiagramLink {
   element?: string
 }
 
-export type DiagramType = 'er' | 'usecase' | 'class' | 'activity' | 'sequence' | 'deployment' | 'state' | 'component' | 'mindmap' | BoxDiagramType | 'timing' 
+export type DiagramType = 'er' | 'usecase' | 'class' | 'activity' | 'sequence' | 'deployment' | 'state' | 'component' | 'mindmap' | BoxDiagramType | 'timing' | 'tasklist'
+// How a line is drawn between its boxes: straight, a gentle curve, or right-angled (a missing value is straight).
+export type LineShape = 'straight' | 'curve' | 'elbow'
+
+// How a relation line is drawn (every kind of diagram keeps these on its lines): its shape, how far a curve is pulled,
+// and where the middle of an elbow lies (set by dragging the handle of a chosen line).
+export interface LineLook {
+  shape?: LineShape
+  curveBend?: number
+  elbowBend?: number
+  // Which way an elbow runs first: sideways ('h') or up and down ('v'); not set, it follows how the boxes lie.
+  elbowAxis?: 'h' | 'v'
+  // Points the line is drawn through (a straight one bends at each, a curve passes smoothly through them), in diagram coordinates.
+  points?: { x: number; y: number }[]
+}
+
 export type UcLinkType = 'association' | 'include' | 'extend' | 'generalization'
 
 // Shared across every use case diagram in the project.
@@ -164,7 +180,7 @@ export interface UcPlacement {
   y: number
 }
 
-export interface UcLink {
+export interface UcLink extends LineLook {
   id: string
   // Free text about it (optional).
   detail: string
@@ -221,7 +237,7 @@ export interface ClassPackage {
 // `from` -> `to`. For inheritance / realization `from` is the child (the arrow head is at `to`); for aggregation / composition `from` is the whole (the diamond is at `from`).
 export type ClassRelType = 'association' | 'directed' | 'inheritance' | 'realization' | 'dependency' | 'aggregation' | 'composition'
 
-export interface ClassRelation {
+export interface ClassRelation extends LineLook {
   id: string
   // Free text about it (optional).
   detail: string
@@ -274,7 +290,7 @@ export interface ActivityLane {
 }
 
 // A flow (arrow) from one node to the next; `guard` is the condition written in brackets on a branch of a decision.
-export interface ActivityFlow {
+export interface ActivityFlow extends LineLook {
   id: string
   // Free text about it (optional).
   detail: string
@@ -362,7 +378,7 @@ export interface DeployNode {
 // A communication path (solid line) or a dependency (dashed arrow); `label` is the protocol or the like.
 export type DeployLinkType = 'communication' | 'dependency'
 
-export interface DeployLink {
+export interface DeployLink extends LineLook {
   id: string
   // Free text about it (optional).
   detail: string
@@ -392,7 +408,7 @@ export interface StateNode {
 }
 
 // A transition: `event [guard] / action`, each part optional.
-export interface StateTransition {
+export interface StateTransition extends LineLook {
   id: string
   // Free text about it (optional).
   detail: string
@@ -423,7 +439,7 @@ export interface CompNode {
 // `provides`: the component offers the interface (a ball); `requires`: it needs it (a socket); `dependency`: one component uses another.
 export type CompLinkType = 'provides' | 'requires' | 'dependency'
 
-export interface CompLink {
+export interface CompLink extends LineLook {
   id: string
   // Free text about it (optional).
   detail: string
@@ -541,7 +557,28 @@ export interface MindmapDiagram extends DiagramBase {
 }
 
 // The kinds made of boxes and lines that differ only in their parts (see diagrams/box): what the kinds are and how they look is in each kind's definition.
-export type BoxDiagramType = 'package' | 'object' | 'composite' | 'profile' | 'communication' | 'overview' | 'flowchart' | 'screenflow' | 'network' | 'sysml1bdd' | 'sysml1ibd' | 'sysml1req' | 'sysml1par' | 'sysmlrequirement' | 'sysmlstructure' | 'sysmlinterconnect' | 'sysmlaction' | 'sysmlstate'
+export type BoxDiagramType =
+  | 'package'
+  | 'object'
+  | 'composite'
+  | 'profile'
+  | 'communication'
+  | 'overview'
+  | 'flowchart'
+  | 'screenflow'
+  | 'gitbranch'
+  | 'gitgraph'
+  | 'wireframe'
+  | 'network'
+  | 'sysml1bdd'
+  | 'sysml1ibd'
+  | 'sysml1req'
+  | 'sysml1par'
+  | 'sysmlrequirement'
+  | 'sysmlstructure'
+  | 'sysmlinterconnect'
+  | 'sysmlaction'
+  | 'sysmlstate'
 
 export interface BoxNode {
   id: string
@@ -561,7 +598,7 @@ export interface BoxNode {
   y: number
 }
 
-export interface BoxLink {
+export interface BoxLink extends LineLook {
   id: string
   // Free text about it (optional).
   detail: string
@@ -623,7 +660,106 @@ export interface TimingMarker {
 }
 
 // One variant per diagram kind; a new kind adds its own variant here and nothing else changes shape.
-export type Diagram = ErDiagram | UcDiagram | ClassDiagram | ActivityDiagram | SequenceDiagram | DeploymentDiagram | StateDiagram | ComponentDiagram | MindmapDiagram | BoxDiagram | TimingDiagram
+// Tasks are registered from any object or diagram and kept in the project (`Project.tasks`); the task list diagram (one per project) shows them all.
+export type TaskStatus = 'todo' | 'doing' | 'done'
+export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent'
+// Where a task was registered from (what the person had chosen), kept as it was then so that it still reads when that is gone. `objectId` is empty for the diagram itself.
+export interface TaskOrigin {
+  diagramId: string
+  diagramName: string
+  diagramType: DiagramType
+  objectId: string
+  objectName: string
+  // The kind of the object (e.g. 画面, テーブル), empty when the diagram kind does not tell.
+  objectKind: string
+}
+export interface Task {
+  id: string
+  title: string
+  note: string
+  status: TaskStatus
+  priority: TaskPriority | ''
+  assignee: string
+  // Planned start, 'YYYY-MM-DD' or ''.
+  start: string
+  // Planned effort in hours (null: not given).
+  hours: number | null
+  // How far it has come, in per cent, in steps of 5 (0 when not begun).
+  progress: number
+  // The value chosen for each task field of the project (see `Project.taskFields`), by the id of the field; a missing one is not set.
+  fields: Record<string, string>
+  origin: TaskOrigin | null
+  // Made by the AI (the assistant or an MCP client): the list can show and pick these apart from the ones people made.
+  ai?: boolean
+  // The work done on it (the actual effort), one entry for a day and a person.
+  works?: TaskWork[]
+  // The planned periods (a start and an end each): one task can be planned in several stretches. `start` is then the earliest start.
+  periods?: TaskPeriod[]
+  createdAt: number
+  updatedAt: number
+}
+export interface TaskPeriod {
+  id: string
+  // 'YYYY-MM-DD', the first and the last day (the end is not before the start).
+  start: string
+  end: string
+}
+export interface TaskWork {
+  id: string
+  // The day the work was done, 'YYYY-MM-DD'.
+  date: string
+  // Hours worked.
+  hours: number
+  who: string
+  note: string
+}
+// A classification of the project's tasks that the people of the project define (版 / 工程...): a name and the values to choose from.
+export interface TaskField {
+  id: string
+  name: string
+  options: string[]
+  // The choice a new task starts with; one of `options`, or none.
+  default?: string
+}
+// How the task list is grouped: by itself from where the task was made (auto), or by one field.
+// `field:<id>`: by a task field of the project.
+// `none`: not grouped (the sort order then holds for the whole list).
+export type TaskGroupBy = 'none' | 'auto' | 'diagram' | 'kind' | 'priority' | 'assignee' | 'status' | `field:${string}`
+// What the tasks of the list can be ordered by: a fixed item, or a task field (`field:<id>`).
+export type TaskSortKey = 'status' | 'priority' | 'start' | 'hours' | 'progress' | `field:${string}`
+export type HoursUnit = 'h' | 'd' | 'm'
+export interface TasklistDiagram extends DiagramBase {
+  type: 'tasklist'
+  groupBy: TaskGroupBy
+  hideDone: boolean
+  // The order of the tasks within a group: by a task field (`field:<id>`, in the order of its choices), else the usual order; descending when `sortDesc`.
+  sortBy?: TaskSortKey
+  // The columns of the table that are not shown (see columnsOf); the title is always shown.
+  hiddenColumns?: string[]
+  // The unit the effort is shown in: hours (the default), days or months (see HOURS_PER); the tasks keep hours.
+  hoursUnit?: HoursUnit
+  // How many hours a person-day is (8 when not given); a person-month is 20 days.
+  hoursPerDay?: number
+  sortDesc?: boolean
+  // How the tasks are shown: as a table (the default) or as a Gantt chart, and how wide a day is in the chart (the day by default).
+  viewMode?: 'table' | 'gantt' | 'work'
+  ganttScale?: GanttScale
+  // The levels the work log is grouped by, in order: `who`, `task`, `month`, `day` or `field:<id>` (the tasks by default).
+  workGroups?: string[]
+  // The public holidays that are days off (Japan when not given), and the days the people set: a day off, or a day worked that would have been off.
+  holidayCountry?: HolidayCountry
+  calendar?: CalendarDay[]
+}
+export type HolidayCountry = 'jp' | 'us' | 'uk' | 'none'
+export interface CalendarDay {
+  // 'YYYY-MM-DD'
+  date: string
+  kind: 'off' | 'work'
+  name: string
+}
+export type GanttScale = 'day' | 'week' | 'month'
+
+export type Diagram = TasklistDiagram | ErDiagram | UcDiagram | ClassDiagram | ActivityDiagram | SequenceDiagram | DeploymentDiagram | StateDiagram | ComponentDiagram | MindmapDiagram | BoxDiagram | TimingDiagram
 
 // Options of a database sequence (an entity of kind 'sequence'). Numbers are kept as text so bigint limits survive; '' means "the database default".
 export interface SequenceOptions {
@@ -650,6 +786,10 @@ export interface Project {
   actors: Actor[]
   useCases: UseCase[]
   diagrams: Diagram[]
+  // Tasks registered from objects and diagrams (see the task list diagram).
+  tasks?: Task[]
+  // The task fields (classifications such as version or process) that the tasks can be given.
+  taskFields?: TaskField[]
   // The design rules of this project, written by the people who work on it. The AI follows them; they travel with the project (saved on the server too, so the team shares them).
   rules?: string
   // When each shared object (by id) was made (`c`) and last changed (`u`), in ms; see stamps.ts.

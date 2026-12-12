@@ -1,10 +1,11 @@
 import { BaseEdge, EdgeLabelRenderer, Handle, NodeResizeControl, Position, useInternalNode, type Edge, type EdgeProps, type InternalNode, type Node, type NodeProps } from '@xyflow/react'
+import { labelAt, lookedLine, LookHandle, type LookData } from '../../board/BendHandle'
 import type { CompKind, CompLink, CompNode } from '../../types'
 import { NoteLinkPath, NoteNode, type NoteRFNode } from '../../board/notes'
 import { tr } from '../../i18n'
 
 export type CompRFNode = Node<{ node: CompNode; holds: boolean; onResizeStart: () => void }, 'comp'>
-export type CompRFEdge = Edge<{ link: CompLink; fromKind: CompKind; toKind: CompKind }, 'complink'>
+export type CompRFEdge = Edge<{ link: CompLink; fromKind: CompKind; toKind: CompKind; look?: LookData }, 'complink'>
 export type CompNoteLinkEdge = Edge<{ noteId: string; targetId: string; kind: 'node' | 'link'; relTo?: string }, 'compnotelink'>
 export type CompAnyNode = CompRFNode | NoteRFNode
 
@@ -79,12 +80,14 @@ function CompLinkEdge({ id, source, target, data, selected }: EdgeProps<CompRFEd
   const p1 = edgePoint(a, ballStart ? reach : fromKind === 'interface' ? BALL : undefined, b.cx, b.cy)
   const p2 = edgePoint(b, ballEnd ? reach : toKind === 'interface' ? BALL : undefined, a.cx, a.cy)
   const text = link.label.trim()
-  const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }
+  const { shape, ln } = lookedLine(data.look, a, b, p1, p2)
+  const mid = labelAt(ln.mid, shape, selected)
   let deco = null
   if (link.type === 'dependency') {
-    const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x)
-    const back = (side: number) => `${p2.x - Math.cos(ang) * 12 + Math.sin(ang) * side},${p2.y - Math.sin(ang) * 12 - Math.cos(ang) * side}`
-    deco = <polyline className="arrow" points={`${back(6)} ${p2.x},${p2.y} ${back(-6)}`} />
+    const ang = ln.angle
+    const tip = ln.end
+    const back = (side: number) => `${tip.x - Math.cos(ang) * 12 + Math.sin(ang) * side},${tip.y - Math.sin(ang) * 12 - Math.cos(ang) * side}`
+    deco = <polyline className="arrow" points={`${back(6)} ${tip.x},${tip.y} ${back(-6)}`} />
   } else if (link.type === 'requires') {
     // A socket: half a circle round the interface, open towards the component.
     const c = ballEnd ? b : a
@@ -98,8 +101,9 @@ function CompLinkEdge({ id, source, target, data, selected }: EdgeProps<CompRFEd
   }
   return (
     <g className={`uc-link${selected ? ' sel' : ''}${link.type === 'dependency' ? ' dashed' : ''}`}>
-      <BaseEdge path={`M${p1.x},${p1.y} L${p2.x},${p2.y}`} interactionWidth={40} />
+      <BaseEdge path={ln.d} interactionWidth={40} />
       {deco}
+      <LookHandle look={data.look} shape={shape} selected={selected} a={a} b={b} p1={p1} p2={p2} at={ln.mid} />
       {text && (
         <EdgeLabelRenderer>
           <div data-edge={id} className="uc-link-label" style={{ transform: `translate(-50%, -50%) translate(${mid.x}px, ${mid.y}px)` }}>

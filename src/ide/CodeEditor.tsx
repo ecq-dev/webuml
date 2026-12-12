@@ -3,7 +3,7 @@ import { bracketMatching, indentOnInput } from '@codemirror/language'
 import { lintGutter, setDiagnostics, type Diagnostic } from '@codemirror/lint'
 import { Annotation, EditorState } from '@codemirror/state'
 import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type MutableRefObject } from 'react'
 import type { CodeProblem } from '../diagrams/types'
 import { markdown } from '@codemirror/lang-markdown'
 import { sysmlLanguage } from './sysmlLanguage'
@@ -22,6 +22,12 @@ const theme = EditorView.theme({
   '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'color-mix(in srgb, var(--accent) 30%, transparent)' },
 })
 
+// What the pane around the editor can ask of it.
+export interface EditorApi {
+  // Puts a block of text (a table) on the line the cursor is on, with a blank line before and after it; the cursor ends up after it.
+  insertBlock: (text: string) => void
+}
+
 export interface CodeEditorProps {
   value: string
   onChange: (text: string) => void
@@ -30,9 +36,12 @@ export interface CodeEditorProps {
   label: string
   // Edit Markdown instead of SysML v2 (no lines to mark).
   markdownMode?: boolean
+  apiRef?: MutableRefObject<EditorApi | null>
+  // The cursor is in the editor as soon as it appears.
+  autoFocus?: boolean
 }
 
-export default function CodeEditor({ value, onChange, onBlur, problems, label, markdownMode }: CodeEditorProps) {
+export default function CodeEditor({ value, onChange, onBlur, problems, label, markdownMode, apiRef, autoFocus }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const handlers = useRef({ onChange, onBlur })
@@ -63,9 +72,28 @@ export default function CodeEditor({ value, onChange, onBlur, problems, label, m
       }),
     })
     view.current = v
+    if (autoFocus) v.focus()
+    if (apiRef)
+      apiRef.current = {
+        insertBlock: (text) => {
+          const doc = v.state.doc
+          const line = doc.lineAt(v.state.selection.main.head)
+          const blank = (n: number) => n < 1 || n > doc.lines || doc.line(n).text.trim() === ''
+          // On an empty line the text takes its place; on a line with text it goes below it.
+          const onEmpty = line.text.trim() === ''
+          const from = onEmpty ? line.from : line.to
+          const to = line.to
+          const before = onEmpty ? (blank(line.number - 1) ? '' : '\n') : '\n\n'
+          const after = blank(line.number + 1) ? '' : '\n'
+          const head = from + before.length + text.length
+          v.dispatch({ changes: { from, to, insert: before + text + after }, selection: { anchor: head }, scrollIntoView: true })
+          v.focus()
+        },
+      }
     return () => {
       v.destroy()
       view.current = null
+      if (apiRef) apiRef.current = null
     }
     // The editor is made once; later values come in below.
     // eslint-disable-next-line react-hooks/exhaustive-deps

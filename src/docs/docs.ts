@@ -24,7 +24,8 @@ export function pruneDocs(docs: Record<string, string> | undefined, alive: Set<s
 }
 
 // The name of an object for a heading: what the kind or the project knows it by (a table, a class ...); empty when unknown.
-export function docName(project: Pick<Project, 'entities'>, d: Diagram, id: string): string {
+export function docName(project: Pick<Project, 'entities' | 'tasks'>, d: Diagram, id: string): string {
   if (id === DIAGRAM_DOC) return d.name
+  if (d.type === 'tasklist') return (project as Pick<Project, 'tasks' | 'entities'>).tasks?.find((t) => t.id === id)?.title ?? ''
   return elementsOf(d).find((e) => e.id === id)?.name || project.entities?.find((e) => e.id === id)?.physicalName || ''
 }

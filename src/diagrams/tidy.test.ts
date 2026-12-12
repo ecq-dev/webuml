@@ -34,7 +34,11 @@ describe('layered', () => {
 
 describe('a new diagram is put in order by the tools', () => {
   it('er_apply tidies an empty diagram, not one that already has tables', () => {
-    const tables = ['a', 'b', 'c'].map((n, i) => ({ physical: n, columns: [{ physical: 'id', type: 'INT', pk: true }, ...(i ? [{ physical: 'p', type: 'INT' }] : [])], ...(i ? { foreign_keys: [{ columns: ['p'], ref_table: 'a', ref_columns: ['id'] }] } : {}) }))
+    const tables = ['a', 'b', 'c'].map((n, i) => ({
+      physical: n,
+      columns: [{ physical: 'id', type: 'INT', pk: true }, ...(i ? [{ physical: 'p', type: 'INT' }] : [])],
+      ...(i ? { foreign_keys: [{ columns: ['p'], ref_table: 'a', ref_columns: ['id'] }] } : {}),
+    }))
     const r = runTool(newProject('x'), 'er_apply', { diagram: 'ER図1', tables })
     expect(JSON.parse(r.output).laid_out).toBe(true)
     const d = r.project.diagrams[0] as ErDiagram
@@ -166,11 +170,20 @@ describe('tidying an activity diagram', () => {
         { key: 'b', kind: 'action', label: '出荷', ...(lanes.length ? { lane: lanes[lanes.length - 1] } : {}) },
         { key: 'e', kind: 'end', ...(lanes.length ? { lane: lanes[0] } : {}) },
       ],
-      flows: [{ from: 's', to: 'a' }, { from: 'a', to: 'd' }, { from: 'd', to: 'b', guard: 'はい' }, { from: 'd', to: 'a', guard: 'いいえ' }, { from: 'b', to: 'e' }],
+      flows: [
+        { from: 's', to: 'a' },
+        { from: 'a', to: 'd' },
+        { from: 'd', to: 'b', guard: 'はい' },
+        { from: 'd', to: 'a', guard: 'いいえ' },
+        { from: 'b', to: 'e' },
+      ],
     }).project
     return p
   }
-  const scramble = (p: ReturnType<typeof build>) => ({ ...p, diagrams: p.diagrams.map((d) => (d.type === 'activity' ? { ...d, nodes: d.nodes.map((n: any, i: number) => ({ ...n, x: 5 * i, y: 3 * i })) } : d)) })
+  const scramble = (p: ReturnType<typeof build>) => ({
+    ...p,
+    diagrams: p.diagrams.map((d) => (d.type === 'activity' ? { ...d, nodes: d.nodes.map((n: any, i: number) => ({ ...n, x: 5 * i, y: 3 * i })) } : d)),
+  })
 
   it('puts a scrambled flow back in rows down the flows', () => {
     const p = scramble(build([]))
@@ -189,7 +202,10 @@ describe('tidying an activity diagram', () => {
     // put every node by hand into the lane it belongs to: those of 受付係 on the left, those of 倉庫 on the right
     const lanes = (p.diagrams.find((d) => d.type === 'activity') as any).lanes
     const inLane = (k: string) => (k === '在庫あり?' || k === '出荷' ? 1 : 0)
-    const placed = { ...p, diagrams: p.diagrams.map((d) => (d.type === 'activity' ? { ...d, nodes: d.nodes.map((n: any) => ({ ...n, x: lanes[inLane(n.label || n.kind)].x + 60, y: 400 - n.y })) } : d)) }
+    const placed = {
+      ...p,
+      diagrams: p.diagrams.map((d) => (d.type === 'activity' ? { ...d, nodes: d.nodes.map((n: any) => ({ ...n, x: lanes[inLane(n.label || n.kind)].x + 60, y: 400 - n.y })) } : d)),
+    }
     const r = runTool(placed, 'tidy_diagram', { diagram: 'A' })
     const d = r.project.diagrams.find((x) => x.name === 'A') as any
     const lane = (id: string) => d.lanes.find((l: any) => l.id === id)
@@ -247,9 +263,9 @@ describe('tidying an activity diagram', () => {
     expect(y(a.id)).toBeGreaterThan(y(s0.id))
     expect(y(b.id)).toBeGreaterThan(y(a.id))
   })
-  it('every kind but the ones along time (sequence, timing) can be put in order, from one list', () => {
+  it('every kind but the ones along time (sequence, timing, the branch history) can be put in order, from one list', () => {
     const missing = KIND_LIST.map((k) => k.type).filter((t) => !TIDIERS[t])
-    expect(missing.sort()).toEqual(['sequence', 'timing'])
+    expect(missing.sort()).toEqual(['gitgraph', 'sequence', 'tasklist', 'timing'])
     for (const k of KIND_LIST) if (TIDIERS[k.type]) expect(k.HeaderTools).toBeDefined()
   })
 })

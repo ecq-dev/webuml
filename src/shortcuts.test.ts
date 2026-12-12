@@ -22,7 +22,9 @@ describe('shortcuts', () => {
   })
   it('are found from the key event, with the modifiers as given', () => {
     expect(shortcutOf(ev({ key: 'F1' }))?.id).toBe('help')
-    expect(shortcutOf(ev({ key: 'F3' }))?.id).toBe('diagrams')
+    expect(shortcutOf(ev({ key: 'F7' }))?.id).toBe('diagrams')
+    expect(shortcutOf(ev({ key: 'F3' }))?.id).toBe('doc')
+    expect(shortcutOf(ev({ key: 'F2' }))?.id).toBe('enter')
     expect(shortcutOf(ev({ key: 'F5' }))?.id).toBe('ai')
     expect(shortcutOf(ev({ key: 'F6' }))?.id).toBe('branches')
     expect(shortcutOf(ev({ key: ' ', ctrlKey: true }))?.id).toBe('diagrams')

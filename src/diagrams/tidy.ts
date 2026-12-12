@@ -202,6 +202,8 @@ export interface NestedKit<N extends NBox> {
   // Who holds whom, as the boxes lie now.
   parentOf: (d: any, n: N) => string | undefined
   dir?: TidyDir
+  // What lies inside a box goes under each other, as wide as the widest (the parts of a screen), instead of by the links.
+  stacked?: boolean
 }
 
 // A box that holds others is given a size and its contents are laid out inside it, because a box is "inside" another by where it lies. `parents` says who holds whom
@@ -212,12 +214,23 @@ export function tidyNested<N extends NBox, D extends Record<string, any>>(d: D, 
   const links = d[kit.linksKey] as { from: string; to: string }[]
   const parent = parents ?? new Map(all.map((n) => [n.id, kit.parentOf(d, n)]))
   const kids = (id: string | undefined) => all.filter((n) => parent.get(n.id) === id)
-  type Lay = { at: Map<string, Spot>; w: number; h: number }
+  type Lay = { at: Map<string, Spot>; w: number; h: number; fill?: number }
   const dims = new Map<string, { w: number; h: number; head: number; inner?: Lay }>()
   const guard = new Set<string>()
   const dir = o?.dir ?? kit.dir ?? 'LR'
   const g = gapOf(o)
-  function layLevel(members: N[]): Lay {
+  function layLevel(members: N[], inside = false): Lay {
+    if (kit.stacked && inside) {
+      const sizes = members.map((m) => dimOf(m))
+      const fill = Math.max(...sizes.map((z) => z.w))
+      const at = new Map<string, Spot>()
+      let y = 0
+      members.forEach((m, i) => {
+        at.set(m.id, { x: 0, y })
+        y += sizes[i].h + 12 * g
+      })
+      return { at, w: fill, h: Math.max(0, y - 12 * g), fill }
+    }
     const ids = new Set(members.map((m) => m.id))
     const owner = (id: string) => {
       for (let c: string | undefined = id, i = 0; c && i < 50; c = parent.get(c), i++) if (ids.has(c)) return c
@@ -240,7 +253,7 @@ export function tidyNested<N extends NBox, D extends Record<string, any>>(d: D, 
     let out: { w: number; h: number; head: number; inner?: Lay }
     if (!ch.length) out = { ...kit.leaf(n), head: 0 }
     else {
-      const inner = layLevel(ch)
+      const inner = layLevel(ch, true)
       const head = kit.head(n)
       out = { w: Math.max(200, inner.w + PAD * 2), h: head + inner.h + PAD, head, inner }
     }
@@ -248,16 +261,16 @@ export function tidyNested<N extends NBox, D extends Record<string, any>>(d: D, 
     return out
   }
   const placed = new Map<string, N>()
-  const put = (members: N[], at: Map<string, Spot>, ox: number, oy: number) => {
+  const put = (members: N[], at: Map<string, Spot>, ox: number, oy: number, fill?: number) => {
     for (const m of members) {
       const s = at.get(m.id) ?? { x: 0, y: 0 }
       const info = dims.get(m.id) ?? { ...dimOf(m), head: 0 }
       const x = Math.round(ox + s.x)
       const y = Math.round(oy + s.y)
       if (info.inner) {
-        placed.set(m.id, { ...m, x, y, w: info.w, h: info.h })
-        put(kids(m.id), info.inner.at, x + PAD, y + info.head)
-      } else placed.set(m.id, { ...m, x, y })
+        placed.set(m.id, { ...m, x, y, w: fill ? Math.max(info.w, fill) : info.w, h: info.h })
+        put(kids(m.id), info.inner.at, x + PAD, y + info.head, info.inner.fill)
+      } else placed.set(m.id, fill ? { ...m, x, y, w: fill, h: info.h } : { ...m, x, y })
     }
   }
   const top = kids(undefined)
@@ -300,6 +313,7 @@ export const boxKit = (c: BoxConfig, type: BoxDiagram['type']): NestedKit<BoxNod
   head: (n) => 40 + textLines(n.body).length * 18,
   parentOf: (d, n) => boxParent(c, d, n)?.id,
   // Flows read top to bottom.
+  stacked: type === 'wireframe',
   dir: ['flowchart', 'screenflow', 'sysmlaction', 'sysmlstate', 'overview'].includes(type) ? 'TB' : 'LR',
 })
 export const tidyBox = (c: BoxConfig, d: BoxDiagram, parents?: Map<string, string | undefined>, o?: TidyOptions): BoxDiagram => tidyNested(d, boxKit(c, d.type), parents, o)

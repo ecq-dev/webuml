@@ -1,11 +1,12 @@
 import { BaseEdge, EdgeLabelRenderer, Handle, NodeResizeControl, Position, useInternalNode, type Edge, type EdgeProps, type InternalNode, type Node, type NodeProps } from '@xyflow/react'
+import { labelAt, lookedLine, LookHandle, type LookData } from '../../board/BendHandle'
 import type { StateKind, StateNode, StateTransition } from '../../types'
 import { NoteLinkPath, NoteNode, type NoteRFNode } from '../../board/notes'
 import { tr } from '../../i18n'
 import { activityLines, transitionLabel } from './model'
 
 export type StRFNode = Node<{ node: StateNode; holds: boolean; onResizeStart: () => void }, 'st'>
-export type StRFEdge = Edge<{ transition: StateTransition; fromKind: StateKind; toKind: StateKind; loop: number }, 'sttrans'>
+export type StRFEdge = Edge<{ transition: StateTransition; fromKind: StateKind; toKind: StateKind; loop: number; look?: LookData }, 'sttrans'>
 export type StNoteLinkEdge = Edge<{ noteId: string; targetId: string; kind: 'node' | 'link'; targetKind: StateKind; relTo?: string }, 'stnotelink'>
 export type StAnyNode = StRFNode | NoteRFNode
 
@@ -98,15 +99,18 @@ function StTransEdge({ id, source, target, data, selected }: EdgeProps<StRFEdge>
   }
   const p1 = edgePoint(a, data.fromKind, b.cx, b.cy)
   const p2 = edgePoint(b, data.toKind, a.cx, a.cy)
-  const ang = Math.atan2(p2.y - p1.y, p2.x - p1.x)
-  const back = (len: number, side: number) => ({ x: p2.x - Math.cos(ang) * len + Math.sin(ang) * side, y: p2.y - Math.sin(ang) * len - Math.cos(ang) * side })
+  const { shape, ln } = lookedLine(data.look, a, b, p1, p2, 8)
+  const ang = ln.angle
+  const tip = ln.end
+  const back = (len: number, side: number) => ({ x: tip.x - Math.cos(ang) * len + Math.sin(ang) * side, y: tip.y - Math.sin(ang) * len - Math.cos(ang) * side })
   const l = back(10, 5)
   const r = back(10, -5)
   return (
     <g className={`uc-link${selected ? ' sel' : ''}`}>
-      <BaseEdge path={`M${p1.x},${p1.y} L${back(8, 0).x},${back(8, 0).y}`} interactionWidth={40} />
-      <polygon className="head" points={`${p2.x},${p2.y} ${l.x},${l.y} ${r.x},${r.y}`} />
-      {label((p1.x + p2.x) / 2, (p1.y + p2.y) / 2)}
+      <BaseEdge path={ln.d} interactionWidth={40} />
+      <polygon className="head" points={`${tip.x},${tip.y} ${l.x},${l.y} ${r.x},${r.y}`} />
+      <LookHandle look={data.look} shape={shape} selected={selected} a={a} b={b} p1={p1} p2={p2} at={ln.mid} />
+      {label(labelAt(ln.mid, shape, selected).x, labelAt(ln.mid, shape, selected).y)}
     </g>
   )
 }

@@ -3,7 +3,7 @@ import { FIND_ICON, ToolIcon } from '../Tools'
 import { tr } from '../i18n'
 import { SortBar, sortItems, sortKeysOf, usePickSort } from './pickSort'
 
-// The magnifier at the top right of a diagram: opens the list of what already exists, to place on it (Shift+Space does the same).
+// The magnifier at the top right of a diagram, under the add icon: opens the list of what already exists, to place on it (Shift+Space does the same).
 export function FindButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (
     <button className="stage-find btn icon" onClick={onClick} aria-label={label} title={`${label} (F4 / Shift+Space)`}>
@@ -150,7 +150,7 @@ export function ItemPicker({
   )
 }
 
-// Under the magnifier: the icons that add something new to the diagram (what a double click on an empty spot shows).
+// Above the magnifier: the icons that add something new to the diagram (what a double click on an empty spot shows).
 export function AddButton({ onClick }: { onClick: () => void }) {
   return (
     <button className="stage-find add btn icon" onClick={onClick} aria-label={tr('新規追加')} title={tr('新規追加(空いている所のダブルクリックと同じ)')}>

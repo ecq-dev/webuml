@@ -2,6 +2,8 @@ import { layoutClasses } from '../diagrams/class/layout'
 import { newClassBox, newRelation } from '../diagrams/class/model'
 import { newColumn, newEntity, newForeignKey, removeEntities, splitType, syncKeys } from '../diagrams/er/model'
 import { toAiMarkdown } from '../diagrams/aiMarkdown'
+import { projectIndex, readObject, searchDesign } from './index'
+import { listTasks, planTasks } from './taskTools'
 import { tidierOf } from '../diagrams/tidyKinds'
 import { elementsOf } from '../diagrams/links'
 import { modelOf } from '../diagrams/models'
@@ -70,6 +72,36 @@ export const TOOLS: ToolDef[] = [
     input_schema: { type: 'object', properties: { diagram: { type: 'string', description: 'Diagram id or name' } }, required: ['diagram'] },
   },
   {
+    name: 'project_index',
+    description:
+      'A map of the project in one short text: every diagram, and in it every object (table, class, use case ...) in one line, with how long its detailed design (Markdown) is and what it points to. ' +
+      'Read this first for a large project, then read only the objects you need with read_object or search_design, instead of read_project.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'search_design',
+    description:
+      'Search the names, columns, members, use case fields, detailed design (Markdown) and memos of the project for a text (not case sensitive). Returns lines like `diagram > object : text around the match`; pass the diagram and object to read_object.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'The text to look for' },
+        types: { type: 'array', items: { type: 'string' }, description: 'Only diagrams of these types (er, class, usecase ...); default all' },
+        limit: { type: 'number', description: 'Most lines to return (default 20)' },
+      },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'read_object',
+    description: 'Read one object: its columns or members or fields, what it points to, its detailed design (Markdown) and the memos about it. Narrower than read_diagram. `diagram` may be left empty to look in every diagram.',
+    input_schema: {
+      type: 'object',
+      properties: { diagram: { type: 'string', description: 'Diagram id or name (optional)' }, object: { type: 'string', description: 'Name of the object, as project_index or search_design shows it' } },
+      required: ['object'],
+    },
+  },
+  {
     name: 'read_project',
     description:
       'Read the whole design in one go, for the next phase: the design rules, every diagram as code, the lists of each kind (e.g. use case specifications), the detailed design written in Markdown per object, and the memos. ' +
@@ -96,6 +128,47 @@ export const TOOLS: ToolDef[] = [
         markdown: { type: 'string' },
       },
       required: ['diagram', 'markdown'],
+    },
+  },
+  {
+    name: 'list_tasks',
+    description:
+      'The tasks of the project (the task list): id, title, status, priority, assignee, start, hours, progress, the values of the task fields, where each came from (diagram and object), whether the AI made it; and the task fields with their choices. ' +
+      'Read this before planning, so that you do not add what is already there.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'plan_tasks',
+    description:
+      'Add, update and remove tasks of the project in one call (all or nothing; at most 100 tasks). Use it to plan the work from the design: read the design (project_index, read_object ...) and list_tasks first, then add one task per piece of work. ' +
+      'Each task to add needs a title; give `diagram` and `object` (a name as project_index shows it) so that it points to what it is made from. A task that has the same title and origin as one that exists is not added again. ' +
+      'Tasks you add are marked as made by the AI. To change a task give its `id` and only what changes. You can remove only tasks that the AI made (`remove`: ids). ' +
+      'Never invent dates, hours or people the person did not give: leave them out, or say they are estimates in the note.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        tasks: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', description: 'The id of a task to update (leave out to add one)' },
+              title: { type: 'string' },
+              note: { type: 'string', description: 'What to do, and the basis (e.g. the rule in the design)' },
+              status: { type: 'string', enum: ['todo', 'doing', 'done'] },
+              priority: { type: 'string', enum: ['', 'low', 'normal', 'high', 'urgent'] },
+              assignee: { type: 'string' },
+              start: { type: 'string', description: 'YYYY-MM-DD' },
+              hours: { type: 'number', description: 'Planned effort in hours (the screen may show it in days)' },
+              progress: { type: 'number', description: '0 to 100, in steps of 5' },
+              fields: { type: 'object', description: 'Task fields as {field name: choice}; only the choices defined in list_tasks' },
+              diagram: { type: 'string', description: 'The diagram it is made from (id or name)' },
+              object: { type: 'string', description: 'The object of that diagram (table, class, use case, screen ...); empty for the diagram itself' },
+            },
+          },
+        },
+        remove: { type: 'array', items: { type: 'string' }, description: 'Ids of tasks made by the AI to delete' },
+      },
     },
   },
   {
@@ -241,14 +314,14 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'box_apply',
     description:
-      'Add or change the boxes and lines of a diagram made of boxes and lines, found by name: package, object, composite structure, profile, communication, interaction overview, flowchart, screen flow, network, and the SysML kinds. ' +
-      'The kinds of boxes and lines depend on the diagram; the diagram tells which it is. A box of a kind that can hold others may hold boxes (`parent`; give the parent in `nodes` too). A new diagram is laid out automatically. ' +
+      'Add or change the boxes and lines of a diagram made of boxes and lines, found by name: package, object, composite structure, profile, communication, interaction overview, flowchart, screen flow, screen layout (wireframe), network, and the SysML kinds. ' +
+      'The kinds of boxes and lines depend on the diagram; the diagram tells which it is. A box of a kind that can hold others may hold boxes (`parent`; give the parent in `nodes` too). A new diagram is laid out automatically. In a screen layout diagram, put a `screen` first, then its parts (header, text, image, input, select, checkbox, button, list, tabs; `body` gives the rows of a list or the tabs) with `parent` set to the screen (or to a `section` inside it): the parts are stacked top to bottom in the order given. In a screen flow, a screen can name the screen layout diagram it is drawn in with `layout`. ' +
       'Kinds of each diagram:\n' + boxKindsText(),
     input_schema: {
       type: 'object',
       properties: {
         diagram: { type: 'string', description: 'Id or name of a diagram of one of the kinds above' },
-        nodes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', description: 'Also the key a line names it by' }, kind: { type: 'string', description: 'A box kind of this diagram' }, stereotype: { type: 'string' }, body: { type: 'array', items: { type: 'string' }, description: 'The lines inside the box (an object\'s values, a package\'s contents ...)' }, parent: { type: 'string' }, note: { type: 'string' } }, required: ['name'] } },
+        nodes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string', description: 'Also the key a line names it by' }, kind: { type: 'string', description: 'A box kind of this diagram' }, layout: { type: 'string', description: 'Screen flow only: id or name of the screen layout diagram this screen points to' }, stereotype: { type: 'string' }, body: { type: 'array', items: { type: 'string' }, description: 'The lines inside the box (an object\'s values, a package\'s contents ...)' }, parent: { type: 'string' }, note: { type: 'string' } }, required: ['name'] } },
         links: { type: 'array', items: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' }, type: { type: 'string', description: 'A line kind of this diagram' }, label: { type: 'string' }, from_end: { type: 'string', description: 'Multiplicity at the start' }, to_end: { type: 'string' } }, required: ['from', 'to'] } },
         remove_nodes: { type: 'array', items: { type: 'string' } },
       },
@@ -293,7 +366,8 @@ export const TOOLS: ToolDef[] = [
     name: 'usecase_apply',
     description:
       'Add or change actors and use cases of a use case diagram, found by name. Actors and use cases belong to the whole project (a use case has its specification: summary, flows...). Everything named here is put on the diagram, and the diagram is laid out again. ' +
-      'Lines: actor - use case (association), use case - use case (include, extend, generalization), actor - actor (generalization). A use case with a primary or secondary actor is linked to it automatically.',
+      'Lines: actor - use case (association), use case - use case (include, extend, generalization), actor - actor (generalization). A use case with a primary or secondary actor is linked to it automatically, so do not repeat those lines in links. ' +
+      'Keep it simple at first: a few main actors and use cases, one primary actor per use case, and add secondary actors, include / extend / generalization and extra lines later, only when the person asks or the need is clear. Many lines make the diagram hard to read.',
     input_schema: {
       type: 'object',
       properties: {
@@ -750,6 +824,22 @@ export function runTool(p: Project, name: string, input: Input): ToolResult {
       case 'read_diagram': {
         const d = findDiagram(p, input.diagram)
         return d ? { project: p, output: diagramText(p, d) } : bad(p, 'no diagram with this id or name')
+      }
+      case 'project_index':
+        return { project: p, output: projectIndex(p) }
+      case 'list_tasks':
+        return { project: p, output: listTasks(p) }
+      case 'plan_tasks':
+        return planTasks(p, input)
+      case 'search_design': {
+        const limit = typeof input.limit === 'number' && input.limit > 0 ? Math.min(Math.floor(input.limit), 100) : 20
+        const types = Array.isArray(input.types) ? input.types.filter((t: unknown): t is string => typeof t === 'string') : undefined
+        return { project: p, output: searchDesign(p, str(input.query), limit, types) }
+      }
+      case 'read_object': {
+        const r = readObject(p, str(input.diagram), str(input.object))
+        if ('error' in r) return bad(p, r.error)
+        return { project: p, output: r.text.length > MAX_READ ? r.text.slice(0, MAX_READ) + '\n… (cut)' : r.text }
       }
       case 'read_project': {
         const refs = Array.isArray(input.diagrams) ? (input.diagrams as unknown[]) : []

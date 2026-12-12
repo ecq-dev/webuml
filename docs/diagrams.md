@@ -80,8 +80,9 @@ SysML v2 の図には、ヘッダーのアイコンで開くコード編集欄(`
 | Enter / Tab / Shift+Tab | 選んだものを編集 / 次・前のオブジェクトを選ぶ(画面外なら画面内に出し、矢印キーで動かせるようフォーカスする) | `useBoardKeys` と `stage.reveal` |
 | Shift+Space / Alt+Enter | 既存から選んで追加 / 新規追加のパネル | `apiRef` に `openPicker` / `openAdd` を載せる |
 | F1 | ヘルプ(キーの一覧) | アプリ全体で受ける。一覧は `shortcuts.ts` から自動で作られる |
-| F3 / Ctrl+Space | 図の一覧(もう一度で閉じる)。Mac は Ctrl+Space が入力方法の切り替えに使われるので F3 | アプリ全体(`App.tsx`)で受けるので、図の側では何もしない |
-| F2 | 選んだもの(何も選んでいなければ図そのもの)の Markdown 欄 | 選んだものの id を `DocContext` に渡す |
+| F7 / Ctrl+Space | 図の一覧(もう一度で閉じる)。Mac は Ctrl+Space が入力方法の切り替えに使われるので F7 | アプリ全体(`App.tsx`)で受けるので、図の側では何もしない |
+| F3 | 選んだもの(何も選んでいなければ図そのもの)の Markdown 欄 |
+| F2 | 選んだものを編集(Enter と同じ。アイコンの吹き出しが開いているときは、その「編集」) | 選んだものの id を `DocContext` に渡す |
 | 数字キー | 吹き出しのアイコンを実行(色パネルでは色) | `IconBar` を使う |
 | 色・Markdown | オブジェクトの id(`data-obj`)で `styles`・`docs` に持つ。オブジェクトを消すと自動で消える(`src/prune.ts`) | 色を付ける部分に `data-obj` を付ける |
 

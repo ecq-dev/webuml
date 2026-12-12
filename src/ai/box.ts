@@ -9,6 +9,8 @@ import { overviewConfig } from '../diagrams/overview/def'
 import { packageConfig } from '../diagrams/package/def'
 import { profileConfig } from '../diagrams/profile/def'
 import { screenflowConfig } from '../diagrams/screenflow/def'
+import { wireframeConfig } from '../diagrams/wireframe/def'
+import { gitbranchConfig } from '../diagrams/gitbranch/def'
 import { kindDef, newBoxLink, newBoxNode, parentOf as boxParent, type BoxConfig } from '../diagrams/box/kit'
 import { newCompLink, newCompNode } from '../diagrams/component/model'
 import { componentKit, tidyBox, tidyComponent } from '../diagrams/tidy'
@@ -27,7 +29,7 @@ const bad = (project: Project, message: string): UmlResult => ({ project, output
 const lines = (v: unknown) => (Array.isArray(v) ? v.map(str).filter(Boolean).join('\n') : str(v))
 
 export const BOX_CONFIGS: BoxConfig[] = [
-  packageConfig, objectConfig, compositeConfig, profileConfig, communicationConfig, overviewConfig, flowchartConfig, screenflowConfig, networkConfig,
+  packageConfig, objectConfig, compositeConfig, profileConfig, communicationConfig, overviewConfig, flowchartConfig, screenflowConfig, gitbranchConfig, wireframeConfig, networkConfig,
   bddConfig, ibdConfig, requirementConfig, parametricConfig, sysmlRequirementConfig, sysmlStructureConfig, sysmlInterconnectConfig, sysmlActionConfig, sysmlStateConfig,
 ]
 export const boxConfigOf = (type: string) => BOX_CONFIGS.find((c) => c.type === type)
@@ -57,7 +59,24 @@ const boxKit = (c: BoxConfig): ApplyKit<BoxNode, BoxLink, BoxDiagram> => ({
 export function boxApply(p: Project, d: BoxDiagram, input: Input): UmlResult {
   const c = boxConfigOf(d.type)
   if (!c) return bad(p, `box_apply cannot write a ${d.type} diagram`)
-  return nestedApply(p, d, input, boxKit(c))
+  const r = nestedApply(p, d, input, boxKit(c))
+  if (r.isError) return r
+  // `layout`: the screen layout diagram a screen of a screen flow points to (a double click on it opens that diagram).
+  const links = list<Input>(input.nodes).flatMap((n) => {
+    const to = str(n.layout)
+    const target = to && r.project.diagrams.find((x) => (x.id === to || low(x.name) === low(to)) && x.type === 'wireframe')
+    return target ? [{ name: low(str(n.name)), diagram: target.id }] : []
+  })
+  if (!links.length || !kindDef(c, 'screen').linkTo) return r
+  return {
+    ...r,
+    project: {
+      ...r.project,
+      diagrams: r.project.diagrams.map((x) =>
+        x.id === d.id ? { ...x, nodes: (x as BoxDiagram).nodes.map((n) => { const l = links.find((k) => k.name === low(n.name)); return l && kindDef(c, n.kind).linkTo ? { ...n, link: { diagram: l.diagram } } : n }) } : x,
+      ),
+    } as Project,
+  }
 }
 
 const compKit: ApplyKit<CompNode, CompLink, ComponentDiagram> = {

@@ -23,6 +23,10 @@ dist-ssr
 *.sln
 *.sw?
 
+# Chrome extension build
+extension/app
+extension.zip
+
 # server
 server/node_modules
 .env

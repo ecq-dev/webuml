@@ -4,6 +4,8 @@ import { ReactFlow, ReactFlowProvider, type Connection, type EdgeChange, type No
 import { newActor, newUseCase, placementId as nid } from './model'
 import { uid } from '../../util'
 import { NoteTextProvider } from '../../board/noteText'
+import { withBend, withPoints } from '../../board/BendHandle'
+import { LINE_SHAPES, SHAPE_ICON, SHAPE_LABEL, shapeOf } from '../../board/linePath'
 import { hasModifier, selectionFlowProps, useSelectMode, useTwoFingerNavigation } from '../../board/selection'
 import {
   boxAt,
@@ -26,6 +28,7 @@ import { EdgeGrips, type EdgeEnd } from '../../board/EdgeGrips'
 import { useAlignItems } from '../../board/align'
 import { isNoteNode, moveNotes, newLinkNote, newNote, noteIdOf, noteNode, noteNodeId, NoteBubble, pruneNotes, useNoteActions } from '../../board/notes'
 import { IconBar, type IconItem } from '../../board/IconBar'
+import { HOLD_ICONS, HoldBar, PaneHoldBar, useHold } from '../../board/hold'
 import { useDocs } from '../../docs/DocContext'
 import { ActorPanel, BoundaryPanel, LinkPanel, UseCasePanel } from './Panels'
 import { LINK_LABEL, ucEdgeTypes, ucNodeTypes, type UcLinkRFEdge, type UcNoteLinkEdge, type UcRFNode } from './flow'
@@ -110,7 +113,12 @@ function Board({ project, diagram, commit, live, checkpoint, prefs, viewports, a
   const dropTarget = useDropTarget(BOXES)
   const { toast, flash } = useToast()
   const [sel, setSel] = useState<Sel>(null)
-  const { quick, setQuick, openAt: openQuick, openAbove, openOver, openMiddle } = useQuick<NonNullable<Quick>['kind']>(stage)
+  const { quick, setQuick, openAt: openQuick, openAbove, openOver, openMiddle, middle } = useQuick<NonNullable<Quick>['kind']>(stage)
+  // A press held on an object opens a bar of its own (deleting it for good), apart from the icons one tap shows.
+  const { hold, setHold, openOn, handlers: held } = useHold(stage.point)
+  useEffect(() => {
+    if (hold) setQuick(null)
+  }, [hold, setQuick])
   // Several actors / use cases / memos selected at once (boundaries are never part of it).
   const { group, setGroup, applyChanges } = useGroupSelection(sel?.kind === 'actor' || sel?.kind === 'usecase' ? sel.id : null, sel, {
     show: () => showGroupBar(),
@@ -169,9 +177,31 @@ function Board({ project, diagram, commit, live, checkpoint, prefs, viewports, a
         const sk = kindOf.get(l.from)
         const tk = kindOf.get(l.to)
         if (!sk || !tk) return []
-        return [{ id: l.id, source: l.from, target: l.to, type: 'uclink', data: { type: l.type, sourceKind: sk, targetKind: tk }, selected: sel?.id === l.id }]
+        return [
+          {
+            id: l.id,
+            source: l.from,
+            target: l.to,
+            type: 'uclink',
+            data: {
+              type: l.type,
+              look: {
+                shape: l.shape,
+                curveBend: l.curveBend,
+                elbowBend: l.elbowBend,
+                elbowAxis: l.elbowAxis,
+                points: l.points,
+                onPoints: (pts) => editDiagram((d) => ({ ...d, ucLinks: d.ucLinks.map((x) => (x.id === l.id ? withPoints(x, pts) : x)) }), `pts:${l.id}`),
+                onBend: (shape, v, axis) => editDiagram((d) => ({ ...d, ucLinks: d.ucLinks.map((x) => (x.id === l.id ? withBend(x, shape, v, axis) : x)) }), `bend:${l.id}`),
+              },
+              sourceKind: sk,
+              targetKind: tk,
+            },
+            selected: sel?.id === l.id,
+          },
+        ]
       }),
-    [diagram.ucLinks, kindOf, sel],
+    [diagram.ucLinks, kindOf, sel, editDiagram],
   )
 
   const noteLinks = useMemo<UcNoteLinkEdge[]>(
@@ -400,6 +430,28 @@ function Board({ project, diagram, commit, live, checkpoint, prefs, viewports, a
     commit((p) => purge(p, new Set([refOf(id)])))
     setSel(null)
   }
+  // The actors, use cases and memos chosen together, taken out of the project for good (a long press on one of them).
+  const deleteGroup = () => {
+    const ids = [...group]
+    const refs = new Set(ids.filter((id) => !id.startsWith('note:')).map(refOf))
+    const noteIds = new Set(ids.filter((id) => id.startsWith('note:')).map((id) => id.slice(5)))
+    commit((p) => {
+      const q = purge(p, refs)
+      return noteIds.size ? { ...q, diagrams: q.diagrams.map((d) => (d.id === diagram.id ? { ...d, notes: d.notes.filter((n) => !noteIds.has(n.id)) } : d)) } : q
+    })
+    setGroup(new Set())
+    setSel(null)
+    setQuick(null)
+  }
+  const removeLink = (id: string) => {
+    editDiagram((d) => ({ ...dropNotes(d, new Set([id])), ucLinks: d.ucLinks.filter((l) => l.id !== id) }))
+    setSel(null)
+    setQuick(null)
+  }
+  const removeBoundary = (id: string) => {
+    editDiagram((d) => ({ ...dropNotes(d, new Set([id])), boundaries: d.boundaries.filter((b) => b.id !== id) }))
+    setSel(null)
+  }
 
   const showNoteBar = (noteId: string) => openAbove('note', noteId, noteNodeId(noteId))
   // The panel of what can be added new, in the middle of the stage (the ＋ button, Alt+Enter).
@@ -410,7 +462,25 @@ function Board({ project, diagram, commit, live, checkpoint, prefs, viewports, a
     editDiagram((d) => TIDIERS.usecase.run(project, d, o, sizes) as UcDiagram)
     setTimeout(() => apiRef.current?.fit?.(), 80)
   }
-  useBoardApi(apiRef, { tidy, tidyMenu: TIDIERS.usecase.menu, openPicker: () => setFinder((v) => !v), openAdd })
+  useBoardApi(apiRef, {
+    tidy,
+    tidyMenu: TIDIERS.usecase.menu,
+    openPicker: () => setFinder((v) => !v),
+    openAdd,
+    addMemo: () => {
+      if (sel && sel.kind !== 'boundary') return addNote(sel.id, notePos({ kind: sel.kind, id: sel.id, x: 0, y: 0, fx: 0, fy: 0 }))
+      const at = middle()
+      if (at) addNote(null, at)
+    },
+    removeChosen: (purge) => {
+      if (group.size >= 2) return (purge ? deleteGroup() : removeGroup(), true)
+      if (noteSel) return (noteActions.remove(noteSel), setNoteSel(null), true)
+      if (!sel) return false
+      if (sel.kind === 'link') return (removeLink(sel.id), true)
+      if (sel.kind === 'boundary') return (removeBoundary(sel.id), true)
+      return (purge ? deleteFromProject(sel.id) : removeFromDiagram(sel.id), true)
+    },
+  })
   // The icon bar sits above the selected actor / use case and follows it.
   const showQuickFor = (kind: 'actor' | 'usecase', id: string) => openAbove(kind, id)
   // Group selection: one icon bar above all selected nodes.
@@ -457,6 +527,12 @@ function Board({ project, diagram, commit, live, checkpoint, prefs, viewports, a
   // Enter opens the editor of the chosen actor or use case; Tab / Shift+Tab choose the next / previous one (in the order they were placed).
   useBoardKeys({
     enter: () => sel && openEdit(sel.kind, sel.id),
+    // Space opens the bar a long press opens (a second Space closes it).
+    space: () => {
+      if (hold) return (setHold(null), true)
+      if (!sel) return false
+      return sel.kind === 'link' ? openOn('edge', sel.id, 'uclink') : openOn('node', sel.id, sel.kind)
+    },
     tab: (step) => {
       const list = diagram.ucPlacements.filter((p) => dims[nid(p)])
       if (!list.length) return false
@@ -563,25 +639,31 @@ function Board({ project, diagram, commit, live, checkpoint, prefs, viewports, a
       path: ICON.edit,
       onClick: () => openEdit(q.kind as 'actor' | 'usecase' | 'boundary' | 'link', q.id),
     }
-    const dup: IconItem = { key: 'dup', label: tr('複製'), path: ICON.copy, onClick: () => duplicate(q.id) }
     const detach: IconItem = { key: 'detach', label: tr('図から外す'), path: ICON.remove, onClick: () => removeFromDiagram(q.id) }
     const g = (key: Grow, label: string, path: string): IconItem => ({ key, label, path, onClick: () => grow(q.id, key) })
     switch (q.kind) {
       case 'actor': {
         const pl = placeOf.get(q.id)
         const again: IconItem = { key: 'again', label: tr('もう一つ配置'), path: ICON.copy, onClick: () => (pl && placeAgain(pl.refId, { x: pl.x + 60, y: pl.y + 60 }), setQuick(null)) }
-        return [edit, g('usecase', tr('ユースケース'), ICON.uc), again, memo, dup, detach]
+        return [edit, g('usecase', tr('ユースケース'), ICON.uc), again, detach]
       }
       case 'usecase':
-        return [edit, g('actor', tr('アクター'), ICON.actor), g('include', tr('包含'), ICON.include), g('extend', tr('拡張'), ICON.extend), g('generalize', tr('汎化'), ICON.general), memo, dup, detach]
+        return [edit, g('actor', tr('アクター'), ICON.actor), g('include', tr('包含'), ICON.include), g('extend', tr('拡張'), ICON.extend), g('generalize', tr('汎化'), ICON.general), detach]
       case 'boundary':
-        return [edit, memo, dup]
+        return [edit]
       case 'notelink':
         return [{ key: 'del', label: tr('点線を削除'), path: ICON.trash, onClick: () => removeNoteTarget(...(q.id.split(':') as [string, string])) }]
-      case 'link':
+      case 'link': {
+        const cur = shapeOf(diagram.ucLinks.find((l) => l.id === q.id)?.shape)
         return [
           edit,
-          memo,
+          ...LINE_SHAPES.map<IconItem>((s) => ({
+            key: `shape-${s}`,
+            label: SHAPE_LABEL[s](),
+            path: SHAPE_ICON[s],
+            on: cur === s,
+            onClick: () => editDiagram((d) => ({ ...d, ucLinks: d.ucLinks.map((l) => (l.id === q.id ? { ...l, shape: s === 'straight' ? undefined : s } : l)) })),
+          })),
           {
             key: 'del',
             label: tr('削除'),
@@ -593,6 +675,7 @@ function Board({ project, diagram, commit, live, checkpoint, prefs, viewports, a
             },
           },
         ]
+      }
       default:
         return [
           { key: 'a', label: tr('アクター'), path: ICON.actor, onClick: () => (addActor({ x: q.fx, y: q.fy }), setQuick(null)) },
@@ -618,10 +701,23 @@ function Board({ project, diagram, commit, live, checkpoint, prefs, viewports, a
     <div
       className="uc-stage"
       ref={wrap}
-      onPointerDownCapture={paneTaps.handlers.down}
-      onPointerMoveCapture={paneTaps.handlers.move}
-      onPointerUpCapture={paneTaps.handlers.up}
-      onPointerCancelCapture={paneTaps.handlers.cancel}
+      onPointerDownCapture={(ev) => {
+        paneTaps.handlers.down(ev)
+        held.down(ev)
+      }}
+      onPointerMoveCapture={(ev) => {
+        paneTaps.handlers.move(ev)
+        held.move(ev)
+      }}
+      onPointerUpCapture={(ev) => {
+        held.up()
+        paneTaps.handlers.up(ev)
+      }}
+      onPointerCancelCapture={() => {
+        held.cancel()
+        paneTaps.handlers.cancel()
+      }}
+      onClickCapture={held.click}
     >
       <NoteTextProvider notes={diagram.notes}>
         <ReactFlow
@@ -675,7 +771,9 @@ function Board({ project, diagram, commit, live, checkpoint, prefs, viewports, a
             if (e.type !== 'uclink') return
             setSel({ kind: 'link', id: e.id })
             setOpen(false)
-            if (isDouble(e.id)) openQuick('link', e.id, ev.clientX, ev.clientY)
+            // One click / tap opens the icon bubble at the click (as the ER diagram does); a second one soon after opens the editor.
+            if (isDouble(e.id)) openEdit('link', e.id)
+            else openQuick('link', e.id, ev.clientX, ev.clientY)
           }}
           onPaneClick={(ev) => {
             // Already handled from the pointer events of a tap.
@@ -764,6 +862,34 @@ function Board({ project, diagram, commit, live, checkpoint, prefs, viewports, a
           items={[...alignItems, { key: 'remove', label: tr('{size}件を図から外す', { size: group.size }), path: 'M12 3a9 9 0 100 18 9 9 0 000-18z M8 12h8', onClick: removeGroup }]}
         />
       )}
+      {hold && !hold.node && !hold.edge && <PaneHoldBar key="pane" hold={hold} onClose={() => setHold(null)} />}
+      {hold?.node && group.size >= 2 && group.has(hold.node.id) && (
+        <HoldBar key="group" hold={hold} label={tr('{size}件を削除', { size: group.size })} paint={[...group]} onDelete={deleteGroup} onClose={() => setHold(null)} />
+      )}
+      {hold && (hold.node || hold.edge) && !(hold.node && group.size >= 2 && group.has(hold.node.id)) && (
+        <HoldBar
+          key={`${hold.node?.id ?? hold.edge?.id}`}
+          hold={hold}
+          label={tr('削除')}
+          memo={
+            hold.node?.type === 'note' || hold.edge?.type === 'ucnotelink'
+              ? undefined
+              : () => addNote(hold.node?.id ?? hold.edge!.id, notePos({ kind: hold.node ? (hold.node.type as 'actor') : 'link', id: hold.node?.id ?? hold.edge!.id, x: 0, y: 0, fx: 0, fy: 0 }))
+          }
+          docId={hold.node?.type === 'note' || hold.edge?.type === 'ucnotelink' ? undefined : (hold.node?.id ?? hold.edge!.id)}
+          extra={hold.node && hold.node.type !== 'note' ? [{ key: 'dup', label: tr('複製'), path: HOLD_ICONS.duplicate, onClick: () => duplicate(hold.node!.id) }] : undefined}
+          paint={hold.node ? (hold.node.type === 'note' ? undefined : [hold.node.id]) : hold.edge!.type === 'uclink' ? [hold.edge!.id] : undefined}
+          line={!!hold.edge}
+          onDelete={() => {
+            if (hold.node?.type === 'actor' || hold.node?.type === 'usecase') deleteFromProject(hold.node.id)
+            else if (hold.node?.type === 'note') noteActions.remove(noteIdOf(hold.node.id))
+            else if (hold.node?.type === 'boundary') removeBoundary(hold.node.id)
+            else if (hold.edge?.type === 'ucnotelink') noteActions.unlink(...(hold.edge.id.slice(3).split(':') as [string, string]))
+            else if (hold.edge?.type === 'uclink') removeLink(hold.edge.id)
+          }}
+          onClose={() => setHold(null)}
+        />
+      )}
       {quick?.kind === 'note' && <NoteBubble x={quick.x} y={quick.y} note={diagram.notes.find((n) => n.id === quick.id)} actions={noteActions} onClose={() => setQuick(null)} />}
       {quick && quick.kind !== 'group' && quick.kind !== 'note' && (
         <IconBar
@@ -771,6 +897,7 @@ function Board({ project, diagram, commit, live, checkpoint, prefs, viewports, a
           y={quick.y}
           items={quickItems(quick)}
           paint={quick.kind === 'pane' || quick.kind === 'notelink' ? undefined : [quick.id]}
+          noColor
           line={quick.kind === 'link'}
           onClose={() => setQuick(null)}
         />

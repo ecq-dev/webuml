@@ -115,7 +115,12 @@ export function useQuick<K extends string>(stage: ReturnType<typeof useStage>) {
     const c = stage.center()
     if (c) openAt(kind, '', c.x, c.y)
   }
-  return { quick, setQuick, openAt, openAbove, openOver, openMiddle }
+  // The middle of the stage, as a place on the diagram (where a memo made with the key goes).
+  const middle = () => {
+    const c = stage.center()
+    return c ? screenToFlowPosition({ x: c.x, y: c.y }) : null
+  }
+  return { quick, setQuick, openAt, openAbove, openOver, openMiddle, middle }
 }
 
 // Positions on the board's stage (the element holding React Flow), for icon bubbles.
