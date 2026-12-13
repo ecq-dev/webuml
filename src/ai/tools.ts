@@ -1,6 +1,6 @@
 import { layoutClasses } from '../diagrams/class/layout'
 import { newClassBox, newRelation } from '../diagrams/class/model'
-import { newColumn, newEntity, newForeignKey, removeEntities, splitType, syncKeys } from '../diagrams/er/model'
+import { newColumn, newEntity, newForeignKey, removeEntities, splitType, syncKeys, withEnds } from '../diagrams/er/model'
 import { toAiMarkdown } from '../diagrams/aiMarkdown'
 import { projectIndex, readObject, searchDesign } from './index'
 import { listTasks, planTasks } from './taskTools'
@@ -14,7 +14,8 @@ import { deploymentApply } from './deploy'
 import { mindmapApply } from './mindmap'
 import { activityApply, sequenceApply, stateApply, usecaseApply } from './uml'
 import type { PluginPackage } from '../plugins/types'
-import type { ClassDiagram, ClassKind, ClassRelType, Column, Diagram, Entity, ErDiagram, FkAction, ForeignKey, Project, UcDiagram, DeploymentDiagram, BoxDiagram, ComponentDiagram, MindmapDiagram, TimingDiagram } from '../types'
+import { uid } from '../util'
+import type { ClassDiagram, ClassKind, ClassRelType, Column, Diagram, EndKind, Entity, ErDiagram, FkAction, ForeignKey, Project, UcDiagram, DeploymentDiagram, BoxDiagram, ComponentDiagram, MindmapDiagram, TimingDiagram } from '../types'
 import { FK_ACTIONS } from '../types'
 
 // What the AI can do to a project: a few tools it calls by name with JSON. Each one is a function of the project, so the result is checked, undoable as one step, and testable.
@@ -490,7 +491,8 @@ export const TOOLS: ToolDef[] = [
     description:
       'Add or change tables of an ER diagram. A table is found by its physical name (else its logical name); a table that is not found is added and placed in the diagram. ' +
       'When `columns` is given it is the full list of that table (columns not listed are removed; a column is found by its physical name and keeps its identity). ' +
-      'When `foreign_keys` is given it is the full list of the keys of that table; the lines between tables are drawn from the keys. Give the key columns in the child table as well (add them to `columns`).',
+      'When `foreign_keys` is given it is the full list of the keys of that table; the lines between tables are drawn from the keys. Give the key columns in the child table as well (add them to `columns`). ' +
+      'Relations between tables are drawn with `relations`: a line with its multiplicity at each end (no key column is added). Use `foreign_keys` only when the person wants the key in the table. Ask the person which tables are related and with what multiplicity before drawing them.',
     input_schema: {
       type: 'object',
       properties: {
@@ -539,6 +541,22 @@ export const TOOLS: ToolDef[] = [
             required: ['physical'],
           },
         },
+        relations: {
+          type: 'array',
+          description: 'Relation lines between two tables of the diagram, with the multiplicity at each end. A line between the same two tables is updated, not doubled. `from_end` is the symbol on the `from` table (how many of `from` take part), `to_end` the one on the `to` table.',
+          items: {
+            type: 'object',
+            properties: {
+              from: { type: 'string', description: 'Physical (else logical) name of a table' },
+              to: { type: 'string', description: 'Physical (else logical) name of a table' },
+              from_end: { type: 'string', enum: ['one', 'zero-one', 'one-many', 'many'], description: 'one = exactly 1, zero-one = 0 or 1, one-many = 1 or more, many = 0 or more' },
+              to_end: { type: 'string', enum: ['one', 'zero-one', 'one-many', 'many'] },
+              label: { type: 'string', description: 'Optional words on the line (e.g. places)' },
+            },
+            required: ['from', 'to', 'from_end', 'to_end'],
+          },
+        },
+        remove_relations: { type: 'array', items: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } }, required: ['from', 'to'] }, description: 'Lines (without a key) to delete, by the two table names' },
         remove_tables: { type: 'array', items: { type: 'string' }, description: 'Physical or logical names of tables to delete from the project' },
       },
       required: ['diagram'],
@@ -706,8 +724,37 @@ function erApply(p: Project, input: Input): ToolResult {
   const top = target.placements.length ? Math.max(...target.placements.map((x) => x.y)) + 340 : 40
   const placements = [...target.placements, ...fresh.map((e, i) => ({ entityId: e.id, x: 40 + (i % 3) * 340, y: top + Math.floor(i / 3) * 360 }))]
   next = syncKeys({ ...next, diagrams: next.diagrams.map((x) => (x.id === d.id ? { ...target, placements } : x)) })
+  // Relation lines with their multiplicity (no key column): a line between the same two tables is changed, else one is added.
+  const END_KINDS_OK: EndKind[] = ['one', 'zero-one', 'one-many', 'many']
+  const placedHere = new Set((next.diagrams.find((x) => x.id === d.id) as ErDiagram).placements.map((x) => x.entityId))
+  const tableOf = (n: unknown) => {
+    const e = findTable(next.entities, { physical: n, name: n })
+    return e && placedHere.has(e.id) ? e : undefined
+  }
+  let relations = [...(next.diagrams.find((x) => x.id === d.id) as ErDiagram).relations]
+  const lineBetween = (a: string, b: string) => relations.find((r) => (r.from === a && r.to === b) || (r.from === b && r.to === a))
+  for (const r of list<Input>(input.remove_relations)) {
+    const a = tableOf(r.from)
+    const b = tableOf(r.to)
+    if (a && b) relations = relations.filter((x) => x.fkId || !((x.from === a.id && x.to === b.id) || (x.from === b.id && x.to === a.id)))
+  }
+  const drawn: string[] = []
+  for (const r of list<Input>(input.relations)) {
+    const a = tableOf(r.from)
+    const b = tableOf(r.to)
+    if (!a || !b || a.id === b.id) return bad(p, `relation ${str(r.from)} → ${str(r.to)}: both ends must be different tables of this diagram (add them in tables first)`)
+    const fromEnd = str(r.from_end) as EndKind
+    const toEnd = str(r.to_end) as EndKind
+    if (!END_KINDS_OK.includes(fromEnd) || !END_KINDS_OK.includes(toEnd)) return bad(p, `relation ${a.physicalName} → ${b.physicalName}: from_end and to_end are one, zero-one, one-many or many`)
+    const old = lineBetween(a.id, b.id)
+    // The ends are given for the direction the person named; an old line drawn the other way is turned round.
+    const line = withEnds({ ...(old ?? { id: uid(), label: '', type: '1-n' as const }), from: a.id, to: b.id, ...(r.label !== undefined ? { label: str(r.label) } : {}) }, fromEnd, toEnd)
+    relations = old ? relations.map((x) => (x.id === old.id ? { ...line, fkId: old.fkId } : x)) : [...relations, line]
+    drawn.push(`${a.physicalName} ${fromEnd}-${toEnd} ${b.physicalName}`)
+  }
+  next = { ...next, diagrams: next.diagrams.map((x) => (x.id === d.id ? ({ ...(x as ErDiagram), relations } as ErDiagram) : x)) }
   const lines = next.diagrams.find((x) => x.id === d.id) as ErDiagram
-  return { project: next, output: JSON.stringify({ ok: true, added, changed: touched, removed, tables_in_diagram: lines.placements.length, relation_lines: lines.relations.length }) }
+  return { project: next, output: JSON.stringify({ ok: true, added, changed: touched, removed, relations_drawn: drawn, tables_in_diagram: lines.placements.length, relation_lines: lines.relations.length }) }
 }
 
 // ---------- class ----------

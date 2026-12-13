@@ -10,7 +10,8 @@ import { FIELD_GROUP, formatHours, newTasklist, STATUSES, PRIORITIES, priorityLa
 export const tasksOf = (p: Project): Task[] => p.tasks ?? []
 
 // The Markdown written for a task (F3), kept in the docs of the task list diagram under the id of the task.
-export const docOfTask = (p: Project, id: string): string => p.diagrams.find((d) => d.type === 'tasklist')?.docs?.[id] ?? ''
+// The Markdown of a task is kept in the Gantt chart it was written in (there can be several): the first one that has it.
+export const docOfTask = (p: Project, id: string): string => p.diagrams.find((d) => d.type === 'tasklist' && d.docs?.[id])?.docs?.[id] ?? ''
 
 // The kind of an object ("画面", "テーブル"...), from what the diagram kind knows of it.
 function kindOfObject(project: Project, d: Diagram, id: string): string {
@@ -62,11 +63,11 @@ export function withTasksPatched(p: Project, ids: Set<string>, patch: BulkPatch)
   return { ...p, tasks: tasksOf(p).map((t) => (ids.has(t.id) ? { ...applyBulk(t, patch), updatedAt: now } : t)) }
 }
 
-// The task list diagram of the project (there is one), made when there is none.
+// The first Gantt chart of the project (there can be several), made when there is none.
 export function ensureTasklist(p: Project): { project: Project; id: string } {
   const found = p.diagrams.find((d) => d.type === 'tasklist')
   if (found) return { project: p, id: found.id }
-  const d = newTasklist(tr('タスク一覧'))
+  const d = newTasklist(tr('ガントチャート'))
   return { project: { ...p, diagrams: [...p.diagrams, d] }, id: d.id }
 }
 

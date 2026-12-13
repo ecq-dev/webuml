@@ -5,6 +5,7 @@ import { Confirm } from '../../ui'
 import { NOT_SET } from '../../tasks/tasks'
 import { columnsOf, formatHours, hoursPerDayOf, SORT_KEYS, sortKeyLabel, FIELD_GROUP, defaultFields, groupLabel, groupsOf, newTask, priorityLabel, statusLabel } from '../../tasks/model'
 import { TaskGantt, type GanttCol } from './TaskGantt'
+import { AddButton } from '../../board/ItemPicker'
 import { calendarOf } from '../../tasks/holidays'
 import { withPeriodSet } from '../../tasks/periods'
 import { WorkSummary } from './WorkSummary'
@@ -189,239 +190,249 @@ export function TasklistBoard({ project, diagram, commit, openDiagram }: BoardPr
 
   const editing = bubble ? tasks.find((t) => t.id === bubble.id) : undefined
 
-  return (
-    <div className="tasklist">
-      <div className="tl-bar">
-        <input
-          type="search"
-          className="tl-search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={tr('検索(件名・担当者・詳細・作成元など。スペースで複数語)')}
-          aria-label={tr('タスクを検索')}
-          autoComplete="off"
-        />
-        {fields.map((f) => (
-          <label key={f.id} className="tl-ctl">
-            {f.name}
-            <select value={pick[f.id] ?? ''} onChange={(e) => setPick({ ...pick, [f.id]: e.target.value })} aria-label={tr('{name}で絞り込む', { name: f.name })}>
-              <option value="">{tr('すべて')}</option>
-              {f.options.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-              <option value={NOT_SET}>{tr('未設定')}</option>
-            </select>
-          </label>
-        ))}
-        {(tasks.some((t) => t.ai) || stored.ai) && (
-          <label className="tl-ctl">
-            {tr('作成')}
-            <select value={stored.ai} onChange={(e) => setStored({ ai: e.target.value as TaskView['ai'] })} aria-label={tr('AI作成のタスクで絞り込む')}>
-              <option value="">{tr('すべて')}</option>
-              <option value="only">{tr('AI作成のみ')}</option>
-              <option value="not">{tr('AI作成を除く')}</option>
-            </select>
-          </label>
-        )}
-        {(q || Object.keys(pick).length > 0 || stored.ai) && (
-          <button className="btn" onClick={() => setStored({ q: '', pick: {}, ai: '' })} title={tr('検索の文字と区分の絞り込みを消します')}>
-            {tr('条件をクリア')}
-          </button>
-        )}
-        <label className="tl-ctl">
-          {tr('表示順')}
-          <select value={sortBy ?? ''} onChange={(e) => setView({ sortBy: (e.target.value || undefined) as TasklistDiagram['sortBy'] })}>
-            <option value="">{tr('標準(未完了・優先度・開始日)')}</option>
-            {[...SORT_KEYS, ...fields.map((f) => `${FIELD_GROUP}${f.id}` as const)].map((k) => (
-              <option key={k} value={k}>
-                {sortKeyLabel(k, fields)}
-              </option>
-            ))}
-          </select>
-          <select value={diagram.sortDesc ? 'desc' : 'asc'} disabled={!sortBy} onChange={(e) => setView({ sortDesc: e.target.value === 'desc' || undefined })} aria-label={tr('昇順・降順')}>
-            <option value="asc">{tr('昇順')}</option>
-            <option value="desc">{tr('降順')}</option>
-          </select>
-        </label>
-        <label className="tl-ctl">
-          {tr('分類')}
-          <select value={groupBy} onChange={(e) => setView({ groupBy: e.target.value as TaskGroupBy })}>
-            {groupsOf(project).map((g) => (
-              <option key={g} value={g}>
-                {groupLabel(g, fields)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {/* The figures of the tasks on show, on a line of their own. */}
-      <div className="tl-stats dim" aria-label={tr('集計')}>
-        {stats.map((s, i) => (
-          <span key={s.label}>
-            {i > 0 && ' / '}
-            {s.label}: <b>{s.value}</b>
-          </span>
-        ))}
-      </div>
+  // The Gantt chart: a double click on an empty spot adds a task (as the [+] at the top right does); the lines, the header and the controls keep their own double click.
+  const blank = (ev: React.MouseEvent) => {
+    if (!gantt) return
+    if ((ev.target as Element).closest('.tg-row:not(.tg-grp), .tg-head, .tl-bar, .tl-selbar, .tl-stats, .task-bubble, input, select, textarea, button, a, label')) return
+    add()
+  }
 
-      {editMode && (
-        <div className="tl-selbar" role="toolbar" aria-label={tr('まとめて操作')}>
-          <label className="tl-ctl">
-            <input type="checkbox" checked={allChosen} disabled={!shownIds.length} onChange={() => setChosen(allChosen ? new Set() : new Set(shownIds))} />
-            {tr('表示中をすべて選ぶ')}
-          </label>
-          <span className="dim">{tr('{n}件を選択中', { n: chosen.size })}</span>
-          {chosen.size > 1 && (
-            <button className="btn" onClick={(e) => setBulk({ x: e.currentTarget.getBoundingClientRect().left, y: e.currentTarget.getBoundingClientRect().bottom + 8 })}>
-              {tr('まとめて編集')}
+  return (
+    <>
+      <div className="tasklist" onDoubleClick={blank}>
+        <div className="tl-bar">
+          <input
+            type="search"
+            className="tl-search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={tr('検索(件名・担当者・詳細・作成元など。スペースで複数語)')}
+            aria-label={tr('タスクを検索')}
+            autoComplete="off"
+          />
+          {fields.map((f) => (
+            <label key={f.id} className="tl-ctl">
+              {f.name}
+              <select value={pick[f.id] ?? ''} onChange={(e) => setPick({ ...pick, [f.id]: e.target.value })} aria-label={tr('{name}で絞り込む', { name: f.name })}>
+                <option value="">{tr('すべて')}</option>
+                {f.options.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+                <option value={NOT_SET}>{tr('未設定')}</option>
+              </select>
+            </label>
+          ))}
+          {(tasks.some((t) => t.ai) || stored.ai) && (
+            <label className="tl-ctl">
+              {tr('作成')}
+              <select value={stored.ai} onChange={(e) => setStored({ ai: e.target.value as TaskView['ai'] })} aria-label={tr('AI作成のタスクで絞り込む')}>
+                <option value="">{tr('すべて')}</option>
+                <option value="only">{tr('AI作成のみ')}</option>
+                <option value="not">{tr('AI作成を除く')}</option>
+              </select>
+            </label>
+          )}
+          {(q || Object.keys(pick).length > 0 || stored.ai) && (
+            <button className="btn" onClick={() => setStored({ q: '', pick: {}, ai: '' })} title={tr('検索の文字と区分の絞り込みを消します')}>
+              {tr('条件をクリア')}
             </button>
           )}
-          {chosen.size > 0 && <Confirm key={chosen.size} label={tr('選んだ{n}件を削除', { n: chosen.size })} onYes={removeChosen} />}
+          <label className="tl-ctl">
+            {tr('表示順')}
+            <select value={sortBy ?? ''} onChange={(e) => setView({ sortBy: (e.target.value || undefined) as TasklistDiagram['sortBy'] })}>
+              <option value="">{tr('標準(未完了・優先度・開始日)')}</option>
+              {[...SORT_KEYS, ...fields.map((f) => `${FIELD_GROUP}${f.id}` as const)].map((k) => (
+                <option key={k} value={k}>
+                  {sortKeyLabel(k, fields)}
+                </option>
+              ))}
+            </select>
+            <select value={diagram.sortDesc ? 'desc' : 'asc'} disabled={!sortBy} onChange={(e) => setView({ sortDesc: e.target.value === 'desc' || undefined })} aria-label={tr('昇順・降順')}>
+              <option value="asc">{tr('昇順')}</option>
+              <option value="desc">{tr('降順')}</option>
+            </select>
+          </label>
+          <label className="tl-ctl">
+            {tr('分類')}
+            <select value={groupBy} onChange={(e) => setView({ groupBy: e.target.value as TaskGroupBy })}>
+              {groupsOf(project).map((g) => (
+                <option key={g} value={g}>
+                  {groupLabel(g, fields)}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
-      )}
+        {/* The figures of the tasks on show, on a line of their own. */}
+        <div className="tl-stats dim" aria-label={tr('集計')}>
+          {stats.map((s, i) => (
+            <span key={s.label}>
+              {i > 0 && ' / '}
+              {s.label}: <b>{s.value}</b>
+            </span>
+          ))}
+        </div>
 
-      {bulk && chosen.size > 1 && <BulkEdit project={project} count={chosen.size} x={bulk.x} y={bulk.y} onApply={applyChosen} onClose={() => setBulk(null)} />}
-      {!tasks.length && <div className="empty-hint">{tr('タスクはまだありません。オブジェクトや図を長押しして、アイコンから登録します')}</div>}
-      {tasks.length > 0 && !shown.length && <div className="empty-hint">{tr('一致するタスクはありません')}</div>}
-      {shown.length > 0 && work && (
-        <WorkSummary
-          tasks={shown}
-          fields={fields}
-          groups={diagram.workGroups ?? []}
-          onGroups={(g) => setView({ workGroups: g.length === 1 && g[0] === 'task' ? undefined : g })}
-          unit={unit}
-          perDay={perDay}
-          onOpen={(id) => setBubble({ id, x: Math.round(window.innerWidth / 2 - 200), y: 120 })}
-        />
-      )}
-      {shown.length > 0 && gantt && (
-        <TaskGantt
-          cols={ganttCols}
-          calendar={calendar}
-          lines={lines}
-          scale={diagram.ganttScale ?? 'day'}
-          perDay={perDay}
-          unit={unit}
-          active={active}
-          chosen={chosen}
-          editMode={editMode}
-          onPress={press}
-          onToggle={toggle}
-          onPeriod={(t, barId, start, end) => commit((p) => withTask(p, withPeriodSet(tasksOf(p).find((x) => x.id === t.id) ?? t, barId, start, end)), `task:${t.id}`)}
-        />
-      )}
-      {shown.length > 0 && !gantt && !work && (
-        <div className="tl-tablewrap" ref={wrap}>
-          <table className="tl-table">
-            <thead>
-              <tr>
-                {editMode && <th className="c-sel" aria-label={tr('選択')} />}
-                {col('status') && <th className="c-status">{tr('状態')}</th>}
-                <th className="c-title">{tr('件名')}</th>
-                {col('prio') && <th className="c-prio">{tr('優先度')}</th>}
-                {shownFields.map((f) => (
-                  <th key={f.id} className="c-field">
-                    {f.name}
-                  </th>
-                ))}
-                {col('who') && <th className="c-who">{tr('担当者')}</th>}
-                {col('start') && <th className="c-start">{tr('予定開始日')}</th>}
-                {col('hours') && <th className="c-hours">{tr('工数')}</th>}
-                {col('progress') && <th className="c-progress">{tr('進捗率')}</th>}
-                {col('from') && <th className="c-from">{tr('作成元')}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {start > 0 && (
-                <tr className="tl-pad" aria-hidden="true" style={{ height: start * rowH }}>
-                  <td colSpan={colCount} />
+        {editMode && (
+          <div className="tl-selbar" role="toolbar" aria-label={tr('まとめて操作')}>
+            <label className="tl-ctl">
+              <input type="checkbox" checked={allChosen} disabled={!shownIds.length} onChange={() => setChosen(allChosen ? new Set() : new Set(shownIds))} />
+              {tr('表示中をすべて選ぶ')}
+            </label>
+            <span className="dim">{tr('{n}件を選択中', { n: chosen.size })}</span>
+            {chosen.size > 1 && (
+              <button className="btn" onClick={(e) => setBulk({ x: e.currentTarget.getBoundingClientRect().left, y: e.currentTarget.getBoundingClientRect().bottom + 8 })}>
+                {tr('まとめて編集')}
+              </button>
+            )}
+            {chosen.size > 0 && <Confirm key={chosen.size} label={tr('選んだ{n}件を削除', { n: chosen.size })} onYes={removeChosen} />}
+          </div>
+        )}
+
+        {bulk && chosen.size > 1 && <BulkEdit project={project} count={chosen.size} x={bulk.x} y={bulk.y} onApply={applyChosen} onClose={() => setBulk(null)} />}
+        {!tasks.length && <div className="empty-hint">{tr('タスクはまだありません。オブジェクトや図を長押しして、アイコンから登録します')}</div>}
+        {tasks.length > 0 && !shown.length && <div className="empty-hint">{tr('一致するタスクはありません')}</div>}
+        {shown.length > 0 && work && (
+          <WorkSummary
+            tasks={shown}
+            fields={fields}
+            groups={diagram.workGroups ?? []}
+            onGroups={(g) => setView({ workGroups: g.length === 1 && g[0] === 'task' ? undefined : g })}
+            unit={unit}
+            perDay={perDay}
+            onOpen={(id) => setBubble({ id, x: Math.round(window.innerWidth / 2 - 200), y: 120 })}
+          />
+        )}
+        {shown.length > 0 && gantt && (
+          <TaskGantt
+            cols={ganttCols}
+            calendar={calendar}
+            lines={lines}
+            scale={diagram.ganttScale ?? 'day'}
+            perDay={perDay}
+            unit={unit}
+            active={active}
+            chosen={chosen}
+            editMode={editMode}
+            onPress={press}
+            onToggle={toggle}
+            onPeriod={(t, barId, start, end) => commit((p) => withTask(p, withPeriodSet(tasksOf(p).find((x) => x.id === t.id) ?? t, barId, start, end)), `task:${t.id}`)}
+          />
+        )}
+        {shown.length > 0 && !gantt && !work && (
+          <div className="tl-tablewrap" ref={wrap}>
+            <table className="tl-table">
+              <thead>
+                <tr>
+                  {editMode && <th className="c-sel" aria-label={tr('選択')} />}
+                  {col('status') && <th className="c-status">{tr('状態')}</th>}
+                  <th className="c-title">{tr('件名')}</th>
+                  {col('prio') && <th className="c-prio">{tr('優先度')}</th>}
+                  {shownFields.map((f) => (
+                    <th key={f.id} className="c-field">
+                      {f.name}
+                    </th>
+                  ))}
+                  {col('who') && <th className="c-who">{tr('担当者')}</th>}
+                  {col('start') && <th className="c-start">{tr('予定開始日')}</th>}
+                  {col('hours') && <th className="c-hours">{tr('工数')}</th>}
+                  {col('progress') && <th className="c-progress">{tr('進捗率')}</th>}
+                  {col('from') && <th className="c-from">{tr('作成元')}</th>}
                 </tr>
-              )}
-              {lines.slice(start, end).map((l) => {
-                if (l.task === undefined)
+              </thead>
+              <tbody>
+                {start > 0 && (
+                  <tr className="tl-pad" aria-hidden="true" style={{ height: start * rowH }}>
+                    <td colSpan={colCount} />
+                  </tr>
+                )}
+                {lines.slice(start, end).map((l) => {
+                  if (l.task === undefined)
+                    return (
+                      <tr key={`g:${l.name}`} className="tl-grp">
+                        <th colSpan={colCount}>
+                          {l.name}
+                          <span className="dim"> {l.count}</span>
+                        </th>
+                      </tr>
+                    )
+                  const t = l.task
                   return (
-                    <tr key={`g:${l.name}`} className="tl-grp">
-                      <th colSpan={colCount}>
-                        {l.name}
-                        <span className="dim"> {l.count}</span>
-                      </th>
+                    <tr
+                      key={t.id}
+                      className={`tl-row${t.status === 'done' ? ' done' : ''}${active === t.id ? ' active' : ''}${chosen.has(t.id) ? ' chosen' : ''}`}
+                      onClick={(ev) => press(ev, t)}
+                      aria-selected={chosen.has(t.id) || undefined}
+                    >
+                      {editMode && (
+                        <td className="c-sel" onClick={(e) => e.stopPropagation()}>
+                          <input type="checkbox" checked={chosen.has(t.id)} onChange={() => toggle(t.id)} aria-label={tr('選ぶ')} />
+                        </td>
+                      )}
+                      {col('status') && (
+                        <td className="c-status">
+                          <span className={`tl-st ${t.status}`}>{statusLabel(t.status)}</span>
+                        </td>
+                      )}
+                      <td className="c-title">
+                        {t.title || tr('(件名なし)')}
+                        {t.ai && (
+                          <span className="tl-ai" title={tr('AIが作成したタスク')}>
+                            AI
+                          </span>
+                        )}
+                        {docOf(t.id).trim() && (
+                          <span className="tl-md" title={tr('Markdown(F3)があります')}>
+                            MD
+                          </span>
+                        )}
+                      </td>
+                      {col('prio') && <td className={`c-prio ${t.priority}`}>{t.priority ? priorityLabel(t.priority) : ''}</td>}
+                      {shownFields.map((f) => (
+                        <td key={f.id} className="c-field">
+                          {t.fields?.[f.id] ?? ''}
+                        </td>
+                      ))}
+                      {col('who') && <td className="c-who">{t.assignee}</td>}
+                      {col('start') && <td className="c-start">{t.start}</td>}
+                      {col('hours') && <td className="c-hours">{t.hours !== null ? formatHours(t.hours, unit, perDay) : ''}</td>}
+                      {col('progress') && <td className="c-progress">{doneOf(t)}%</td>}
+                      {col('from') && <td className="c-from dim">{t.origin ? originText(project, t) : ''}</td>}
                     </tr>
                   )
-                const t = l.task
-                return (
-                  <tr
-                    key={t.id}
-                    className={`tl-row${t.status === 'done' ? ' done' : ''}${active === t.id ? ' active' : ''}${chosen.has(t.id) ? ' chosen' : ''}`}
-                    onClick={(ev) => press(ev, t)}
-                    aria-selected={chosen.has(t.id) || undefined}
-                  >
-                    {editMode && (
-                      <td className="c-sel" onClick={(e) => e.stopPropagation()}>
-                        <input type="checkbox" checked={chosen.has(t.id)} onChange={() => toggle(t.id)} aria-label={tr('選ぶ')} />
-                      </td>
-                    )}
-                    {col('status') && (
-                      <td className="c-status">
-                        <span className={`tl-st ${t.status}`}>{statusLabel(t.status)}</span>
-                      </td>
-                    )}
-                    <td className="c-title">
-                      {t.title || tr('(件名なし)')}
-                      {t.ai && (
-                        <span className="tl-ai" title={tr('AIが作成したタスク')}>
-                          AI
-                        </span>
-                      )}
-                      {docOf(t.id).trim() && (
-                        <span className="tl-md" title={tr('Markdown(F3)があります')}>
-                          MD
-                        </span>
-                      )}
-                    </td>
-                    {col('prio') && <td className={`c-prio ${t.priority}`}>{t.priority ? priorityLabel(t.priority) : ''}</td>}
-                    {shownFields.map((f) => (
-                      <td key={f.id} className="c-field">
-                        {t.fields?.[f.id] ?? ''}
-                      </td>
-                    ))}
-                    {col('who') && <td className="c-who">{t.assignee}</td>}
-                    {col('start') && <td className="c-start">{t.start}</td>}
-                    {col('hours') && <td className="c-hours">{t.hours !== null ? formatHours(t.hours, unit, perDay) : ''}</td>}
-                    {col('progress') && <td className="c-progress">{doneOf(t)}%</td>}
-                    {col('from') && <td className="c-from dim">{t.origin ? originText(project, t) : ''}</td>}
+                })}
+                {end < lines.length && (
+                  <tr className="tl-pad" aria-hidden="true" style={{ height: (lines.length - end) * rowH }}>
+                    <td colSpan={colCount} />
                   </tr>
-                )
-              })}
-              {end < lines.length && (
-                <tr className="tl-pad" aria-hidden="true" style={{ height: (lines.length - end) * rowH }}>
-                  <td colSpan={colCount} />
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <p className="dim tl-hint">{tr('行をダブルクリック(ダブルタップ)すると、編集の吹き出しが開きます。行を選んで F3 を押すと、そのタスクの Markdown を書けます')}</p>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="dim tl-hint">{tr('行をダブルクリック(ダブルタップ)すると、編集の吹き出しが開きます。行を選んで F3 を押すと、そのタスクの Markdown を書けます')}</p>
 
-      {bubble && editing && (
-        <TaskBubble
-          key={editing.id}
-          at={bubble}
-          project={project}
-          task={editing}
-          onChange={edit}
-          onMarkdown={() => (setBubble(null), show(editing.id))}
-          onOpenOrigin={editing.origin && project.diagrams.some((d) => d.id === editing.origin!.diagramId) ? () => (setBubble(null), openDiagram(editing.origin!.diagramId)) : undefined}
-          onDelete={() => {
-            commit((p) => withoutTask(p, editing.id))
-            setBubble(null)
-          }}
-          onClose={() => setBubble(null)}
-        />
-      )}
-    </div>
+        {bubble && editing && (
+          <TaskBubble
+            key={editing.id}
+            at={bubble}
+            project={project}
+            task={editing}
+            onChange={edit}
+            onMarkdown={() => (setBubble(null), show(editing.id))}
+            onOpenOrigin={editing.origin && project.diagrams.some((d) => d.id === editing.origin!.diagramId) ? () => (setBubble(null), openDiagram(editing.origin!.diagramId)) : undefined}
+            onDelete={() => {
+              commit((p) => withoutTask(p, editing.id))
+              setBubble(null)
+            }}
+            onClose={() => setBubble(null)}
+          />
+        )}
+      </div>
+      {gantt && <AddButton onClick={add} />}
+    </>
   )
 }
 

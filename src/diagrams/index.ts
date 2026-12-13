@@ -48,6 +48,7 @@ const FAMILIES: { id: string; label: string; groups: { id: DiagramGroup | 'sysml
       { id: 'flow', label: tr('流れ') },
       { id: 'system', label: tr('システム') },
       { id: 'other', label: tr('発想') },
+      { id: 'task', label: tr('タスク') },
     ],
   },
   {

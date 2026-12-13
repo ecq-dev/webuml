@@ -27,6 +27,8 @@ import { CodePane } from './ide/CodePane'
 import { printDiagram } from './print'
 import { SelectModeButton, ToolBubble, ToolsButton } from './Tools'
 import { DiagramsDialog, ExportDialog, isCode } from './Dialogs'
+import { captureSvg, waitForFrame } from './exportImage'
+import type { Shot } from './projectHtml'
 import { ProjectDialog } from './sync/ProjectsDialog'
 import { ImportDialog } from './ImportDialog'
 import { ToolIcon } from './Tools'
@@ -341,6 +343,26 @@ function Editor() {
   }, [h])
 
   const activate = (id: string) => setUi((u) => ({ open: u.open.includes(id) ? u.open : [...u.open, id], active: id }))
+  // The pictures of all the diagrams, for the project HTML: each diagram is shown on the canvas in turn (without opening a tab), drawn, and the screen is put back as it was.
+  const captureAll = async (progress: (n: number, total: number) => void) => {
+    const saved = ui
+    const out = new Map<string, Shot & { text: string }>()
+    try {
+      for (const [i, d] of project.diagrams.entries()) {
+        progress(i + 1, project.diagrams.length)
+        // The task list is not drawn on the canvas.
+        if (d.type === 'tasklist') continue
+        setUi((u) => ({ ...u, active: d.id }))
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+        if (!(await waitForFrame(d.id))) continue
+        const c = await captureSvg()
+        if (c) out.set(d.id, c)
+      }
+    } finally {
+      setUi(saved)
+    }
+    return out
+  }
   const closeTab = (id: string) =>
     setUi((u) => {
       const open = u.open.filter((i) => i !== id)
@@ -550,7 +572,7 @@ function Editor() {
       />
 
       <div className="work">
-        <div className="stage">
+        <div className="stage" data-diagram={diagram?.id}>
           {ready && diagram && kind && (
             <BoardFrame key={`${project.id}:${diagram.id}`}>
               <NoteNavContext.Provider value={{ current: diagram.id, diagrams: project.diagrams.map((d) => ({ id: d.id, name: d.name, icon: KINDS[d.type].icon })), open: activate }}>
@@ -702,9 +724,9 @@ function Editor() {
         <NewDiagramDialog current={firstPick ? undefined : diagram?.type} first={firstPick} onNew={firstPick ? startWith : addDiagram} onClose={() => (setFirstPick(false), setDialog(null))} />
       )}
       {dialog === 'code' && <ExportDialog codeOnly project={project} diagram={diagram ?? null} display={display} onClose={() => setDialog(null)} />}
-      {dialog === 'export' && <ExportDialog project={project} diagram={diagram ?? null} display={display} onClose={() => setDialog(null)} />}
+      {dialog === 'export' && <ExportDialog project={project} diagram={diagram ?? null} display={display} captureAll={captureAll} onClose={() => setDialog(null)} />}
       {dialog === 'diagrams' && (
-        <DiagramsDialog diagrams={project.diagrams} activeId={diagramId} onOpen={activate} onCopy={copyDiagram} onRename={renameDiagram} onDelete={deleteDiagram} onOpenTasks={openTaskList} onClose={() => setDialog(null)} />
+        <DiagramsDialog diagrams={project.diagrams} activeId={diagramId} onOpen={activate} onCopy={copyDiagram} onRename={renameDiagram} onDelete={deleteDiagram} onClose={() => setDialog(null)} />
       )}
       {taskFor !== null && diagram && <TaskDialog key={`${diagram.id}:${taskFor}`} project={project} diagram={diagram} objectId={taskFor} commit={commit} onOpenList={openTaskList} onClose={() => setTaskFor(null)} />}
     </div>

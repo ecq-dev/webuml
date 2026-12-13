@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pdfOfJpeg } from './exportImage'
+import { htmlOfSvg, pdfOfJpeg } from './exportImage'
 
 describe('pdfOfJpeg', () => {
   it('writes a PDF whose xref offsets point at the objects', async () => {
@@ -11,5 +11,22 @@ describe('pdfOfJpeg', () => {
     expect(table).toHaveLength(6)
     table.slice(1).forEach((row, i) => expect(text.slice(Number(row.slice(0, 10))).startsWith(`${i + 1} 0 obj`)).toBe(true))
     expect(Number(text.match(/startxref\n(\d+)/)![1])).toBe(text.indexOf('xref\n0 6'))
+  })
+})
+
+describe('htmlOfSvg', () => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="5"><text>あ</text></svg>'
+  it('embeds the picture as an image and names the page after the diagram', () => {
+    const html = htmlOfSvg(svg, 'A<B>&"', '#112233', 'ja')
+    expect(html).toContain('<title>A&lt;B&gt;&amp;&quot;</title>')
+    expect(html).toContain('background: #112233')
+    const b64 = html.match(/src="data:image\/svg\+xml;base64,([^"]+)"/)![1]
+    expect(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))).toBe(svg)
+    expect(html).toContain('<html lang="ja">')
+  })
+  it('does not trust the title or the colour to stay out of the markup', () => {
+    const html = htmlOfSvg(svg, '</title><script>x</script>', 'red;}</style>', 'en')
+    expect(html).not.toContain('<script>x</script>')
+    expect(html).not.toContain('</style><')
   })
 })

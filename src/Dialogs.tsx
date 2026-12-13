@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { TypeIcon } from './Tabs'
 import { KIND_LIST, kindOf } from './diagrams'
 import { referrers } from './diagrams/links'
-import { renderImage, type ImageFormat } from './exportImage'
+import { fontCssFor, renderImage, type ImageFormat } from './exportImage'
+import { projectHtml, type Shot } from './projectHtml'
+import { toAiMarkdown as aiMarkdownOf } from './diagrams/aiMarkdown'
 import { download, downloadBlob, PALETTE, uid } from './util'
 import { Confirm } from './ui'
 import { type Commit } from './diagrams/types'
@@ -45,7 +47,7 @@ export function Modal({ title, onClose, wide, keep, children }: { title: string;
 // The text formats that are code of a diagram language (the others are Markdown lists).
 export const isCode = (f: { ext: string }) => f.ext === '.puml' || f.ext === '.mmd' || f.ext === '.sysml'
 
-type Pick = 'project' | 'ai' | ImageFormat | `text:${string}`
+type Pick = 'project' | 'ai' | 'project-html' | ImageFormat | `text:${string}`
 
 // One place for everything that leaves the app: the project file, an image / PDF of the open diagram (any kind of diagram),
 // and the text formats of that diagram (PlantUML, Markdown…).
@@ -54,6 +56,7 @@ export function ExportDialog({
   diagram,
   display,
   codeOnly,
+  captureAll,
   onClose,
 }: {
   project: Project
@@ -61,6 +64,8 @@ export function ExportDialog({
   display: DisplayMode
   // Only the code (PlantUML, Mermaid, SysML v2) of the open diagram (the code icon of the header bar).
   codeOnly?: boolean
+  // The pictures of all the diagrams (the project HTML); the screen shows each diagram in turn while it runs.
+  captureAll?: (progress: (n: number, total: number) => void) => Promise<Map<string, Shot & { text: string }>>
   onClose: () => void
 }) {
   const kind = diagram ? kindOf(diagram) : null
@@ -75,7 +80,7 @@ export function ExportDialog({
   const fmt = pick.startsWith('text:') ? formats.find((f) => f.id === pick.slice(5)) : undefined
   const text = useMemo(() => (pick === 'ai' ? toAiMarkdown(project, mode) : fmt && diagram ? fmt.generate(project, diagram, mode) : ''), [pick, fmt, project, diagram, mode])
   const baseName = (diagram?.name || 'diagram').replace(/[\\/:*?"<>|]/g, '_')
-  const isImage = pick === 'png' || pick === 'svg' || pick === 'pdf'
+  const isImage = pick === 'png' || pick === 'svg' || pick === 'pdf' || pick === 'html'
 
   const choose = (p: Pick) => {
     setPick(p)
@@ -95,10 +100,26 @@ export function ExportDialog({
     if (pick === 'project') return download(`${project.name || 'project'}${FILE_EXT}`, JSON.stringify(project, null, 2), 'application/json')
     if (pick === 'ai') return download(`${(project.name || 'project').replace(/[\\/:*?"<>|]/g, '_')}.md`, text, 'text/markdown')
     if (fmt) return download(`${baseName}${fmt.ext}`, text, 'text/plain')
+    if (pick === 'project-html') {
+      if (!captureAll) return
+      setBusy(true)
+      try {
+        const shots = await captureAll((n, total) => setMsg(tr('図を読み込み中… {n} / {total}', { n, total })))
+        setMsg(tr('ファイルを作っています…'))
+        const words = [aiMarkdownOf(project, mode), project.name, ...[...shots.values()].map((s) => s.text)].join('\n')
+        const html = projectHtml(project, shots, fontCssFor(words), mode, document.documentElement.lang || 'en')
+        downloadBlob(`${(project.name || 'project').replace(/[\\/:*?"<>|]/g, '_')}.html`, new Blob([html], { type: 'text/html' }))
+        setMsg('')
+      } catch {
+        setMsg(tr('HTMLを作れませんでした'))
+      }
+      setBusy(false)
+      return
+    }
     if (!isImage) return
     setBusy(true)
     try {
-      downloadBlob(`${baseName}.${pick}`, await renderImage(pick, { transparent: transparent && pick !== 'pdf', scale }))
+      downloadBlob(`${baseName}.${pick}`, await renderImage(pick, { transparent: transparent && pick !== 'pdf' && pick !== 'html', scale, title: diagram?.name }))
     } catch {
       setMsg(tr('画像を作れませんでした。図にテーブルなどを置いてから試してください'))
     }
@@ -119,6 +140,7 @@ export function ExportDialog({
           <div className="exp-list">
             <Option id="project" label={tr('プロジェクトファイル')} note={FILE_EXT} />
             <Option id="ai" label={tr('AI向けMarkdown')} note=".md" />
+            {captureAll && <Option id="project-html" label={tr('HTML(プロジェクト全体)')} note=".html" />}
           </div>
         </>
       )}
@@ -129,6 +151,7 @@ export function ExportDialog({
             <Option id="png" label="PNG" note={tr('画像')} disabled={!diagram} />
             <Option id="svg" label="SVG" note={tr('画像')} disabled={!diagram} />
             <Option id="pdf" label="PDF" disabled={!diagram} />
+            <Option id="html" label="HTML" note={tr('ブラウザで開く')} disabled={!diagram} />
           </>
         )}
         {formats.map((f) => (
@@ -136,6 +159,11 @@ export function ExportDialog({
         ))}
       </div>
       {pick === 'project' && <p className="dim">{tr('すべての図とテーブルを1つのファイルに保存します。あとで開き直せます')}</p>}
+      {pick === 'project-html' && (
+        <p className="dim">
+          {tr('すべての図を、画像・コード・一覧・Markdownの説明つきの1つのHTMLにまとめます。人はブラウザで読め、AIには同じ内容のMarkdown(ページ内の project-markdown)が渡せます。書き出し中は、画面に図が順に表示されます')}
+        </p>
+      )}
       {pick === 'ai' && <p className="dim">{tr('すべての図を、コード(Mermaid / PlantUML / SysML v2)と補足の一覧、メモにまとめた1つのMarkdownです。Claude CodeなどのAIに、設計として渡せます')}</p>}
       {isImage && (
         <>
@@ -150,18 +178,19 @@ export function ExportDialog({
               </select>
             </label>
           )}
-          {pick !== 'pdf' && (
+          {pick !== 'pdf' && pick !== 'html' && (
             <label className="chk">
               <input type="checkbox" checked={transparent} onChange={(e) => setTransparent(e.target.checked)} />
               {tr('背景を透明にする')}
             </label>
           )}
+          {pick === 'html' && <p className="dim">{tr('図を1つのHTMLファイルにします。ブラウザで開くだけで見られ、拡大・縮小・スクロールができます(図は画像として埋め込みます)')}</p>}
           {pick === 'svg' && <p className="dim">{tr('SVGは、ブラウザで開く用途向けです(Illustratorなどでは表示が崩れることがあります)')}</p>}
         </>
       )}
-      {(fmt || pick === 'ai') && (
+      {(fmt || pick === 'ai' || pick === 'project-html') && (
         <>
-          {(pick === 'ai' || fmt?.usesNameMode) && (
+          {(pick === 'ai' || pick === 'project-html' || fmt?.usesNameMode) && (
             <label className="f">
               {tr('名前の出力')}
               <select value={mode} onChange={(e) => setMode(e.target.value as DisplayMode)}>
@@ -171,7 +200,7 @@ export function ExportDialog({
               </select>
             </label>
           )}
-          <textarea ref={ref} className="code" readOnly spellCheck={false} value={text} />
+          {pick !== 'project-html' && <textarea ref={ref} className="code" readOnly spellCheck={false} value={text} />}
         </>
       )}
       <div className="row">
@@ -189,7 +218,7 @@ export function ExportDialog({
                 ? tr('{ext}を保存', { ext: '.md' })
                 : pick === 'project'
                   ? tr('ダウンロード')
-                  : tr('{ext}を保存', { ext: `.${pick}` })}
+                  : tr('{ext}を保存', { ext: pick === 'project-html' ? '.html' : `.${pick}` })}
         </button>
         <span className="dim">{msg}</span>
       </div>
@@ -231,7 +260,6 @@ export function DiagramsDialog({
   onCopy,
   onRename,
   onDelete,
-  onOpenTasks,
   onClose,
 }: {
   diagrams: Diagram[]
@@ -240,8 +268,6 @@ export function DiagramsDialog({
   onCopy: (id: string) => void
   onRename: (id: string, name: string) => void
   onDelete: (id: string) => void
-  // Opens the task list of the project (made when there is none).
-  onOpenTasks: () => void
   onClose: () => void
 }) {
   const [mode, setMode] = useState<{ kind: 'rename' | 'delete'; id: string } | null>(null)
@@ -266,17 +292,6 @@ export function DiagramsDialog({
           }
         }}
       />
-      <div className="row">
-        <button
-          className="btn"
-          onClick={() => {
-            onOpenTasks()
-            onClose()
-          }}
-        >
-          {tr('タスク一覧を開く')}
-        </button>
-      </div>
       <div className="plist scroll">
         {word && !first && <div className="dim">{tr('該当する図はありません')}</div>}
         {KIND_LIST.map((k) => {
@@ -342,11 +357,9 @@ export function DiagramsDialog({
                           <button className="btn icon" onClick={() => setMode({ kind: 'rename', id: d.id })} aria-label={tr('名前変更')} title={tr('名前変更')}>
                             <Ic path={IC.edit} />
                           </button>
-                          {d.type !== 'tasklist' && (
-                            <button className="btn icon" onClick={() => onCopy(d.id)} aria-label={tr('コピー')} title={tr('コピー')}>
-                              <Ic path={IC.copy} />
-                            </button>
-                          )}
+                          <button className="btn icon" onClick={() => onCopy(d.id)} aria-label={tr('コピー')} title={tr('コピー')}>
+                            <Ic path={IC.copy} />
+                          </button>
                           <button className="btn icon danger" disabled={diagrams.length <= 1} onClick={() => setMode({ kind: 'delete', id: d.id })} aria-label={tr('削除')} title={tr('削除')}>
                             <Ic path={IC.del} />
                           </button>

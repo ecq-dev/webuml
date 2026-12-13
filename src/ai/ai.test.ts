@@ -66,6 +66,33 @@ describe('tools', () => {
     expect(c.columns[0].id).toBe(idBefore)
     expect(er(b.project).placements).toHaveLength(2)
   })
+  it('draws a relation line with its multiplicity, and no key column', () => {
+    const tables = [
+      { name: '顧客', physical: 'customers', columns: [{ physical: 'id', type: 'BIGINT', pk: true }] },
+      { name: '注文', physical: 'orders', columns: [{ physical: 'id', type: 'BIGINT', pk: true }] },
+    ]
+    const a = runTool(base(), 'er_apply', { diagram: 'ER図1', tables, relations: [{ from: 'customers', to: '注文', from_end: 'one', to_end: 'many', label: '発注' }] })
+    expect(a.isError).toBeUndefined()
+    const rel = er(a.project).relations
+    expect(rel).toHaveLength(1)
+    expect(rel[0]).toMatchObject({ type: '1-n', fromKind: 'one', toKind: 'many', label: '発注' })
+    expect(rel[0].fkId).toBeUndefined()
+    expect(a.project.entities.find((e) => e.physicalName === 'orders')!.columns.map((c) => c.physicalName)).toEqual(['id'])
+    // The same pair again changes the line (here to 0 or 1 : 1 or more), it does not add another.
+    const b = runTool(a.project, 'er_apply', { diagram: 'ER図1', relations: [{ from: 'orders', to: 'customers', from_end: 'one-many', to_end: 'zero-one' }] })
+    expect(er(b.project).relations).toHaveLength(1)
+    expect(er(b.project).relations[0]).toMatchObject({ from: a.project.entities.find((e) => e.physicalName === 'orders')!.id, fromKind: 'one-many', toKind: 'zero-one', label: '発注' })
+    const c = runTool(b.project, 'er_apply', { diagram: 'ER図1', remove_relations: [{ from: 'customers', to: 'orders' }] })
+    expect(er(c.project).relations).toHaveLength(0)
+  })
+  it('refuses a relation between tables that are not in the diagram or with an unknown end', () => {
+    expect(runTool(base(), 'er_apply', { diagram: 'ER図1', relations: [{ from: 'a', to: 'b', from_end: 'one', to_end: 'many' }] }).isError).toBe(true)
+    const tables = [
+      { physical: 'a', columns: [{ physical: 'id', pk: true }] },
+      { physical: 'b', columns: [{ physical: 'id', pk: true }] },
+    ]
+    expect(runTool(base(), 'er_apply', { diagram: 'ER図1', tables, relations: [{ from: 'a', to: 'b', from_end: 'lots', to_end: 'many' }] }).isError).toBe(true)
+  })
   it('refuses a key that names a column the table does not have, and a diagram of another kind', () => {
     expect(
       runTool(base(), 'er_apply', { diagram: 'ER図1', tables: [{ physical: 't', columns: [{ physical: 'id' }], foreign_keys: [{ columns: ['nope'], ref_table: 'x', ref_columns: ['id'] }] }] }).isError,

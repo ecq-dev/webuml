@@ -54,7 +54,7 @@ export function TaskDialog({
           {tr('保存')}
         </button>
         <button className="btn" onClick={() => (onClose(), onOpenList())}>
-          {tr('タスク一覧を開く')}
+          {tr('ガントチャートを開く')}
         </button>
         {saved && (
           <Confirm

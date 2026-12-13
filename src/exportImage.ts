@@ -2,7 +2,7 @@ import { toCanvas, toPng, toSvg } from 'html-to-image'
 
 // Image / PDF output shared by every diagram kind: whatever diagram is open is drawn on a React Flow canvas,
 // so the picture is taken from that canvas, cropped to the nodes and edges (not to the window).
-export type ImageFormat = 'png' | 'svg' | 'pdf'
+export type ImageFormat = 'png' | 'svg' | 'pdf' | 'html'
 
 const PAD = 32
 const MAX_SIDE = 8000 // px of the produced bitmap; larger diagrams are drawn at a lower resolution
@@ -130,7 +130,7 @@ async function inLightTheme<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-export async function renderImage(format: ImageFormat, opts: { transparent?: boolean; scale?: number; light?: boolean } = {}): Promise<Blob> {
+export async function renderImage(format: ImageFormat, opts: { transparent?: boolean; scale?: number; light?: boolean; title?: string } = {}): Promise<Blob> {
   const take = () => {
     const f = measure()
     if (!f) throw new Error('empty')
@@ -139,8 +139,41 @@ export async function renderImage(format: ImageFormat, opts: { transparent?: boo
   return opts.light ? inLightTheme(take) : take()
 }
 
-async function draw(f: Frame, format: ImageFormat, opts: { transparent?: boolean; scale?: number; light?: boolean }): Promise<Blob> {
+// One diagram as SVG for a page that holds several (the project HTML): in the light colours, without the fonts (the page carries them once), no background of its own.
+export async function captureSvg(): Promise<{ svg: string; w: number; h: number; text: string } | null> {
+  const take = async () => {
+    const f = measure()
+    if (!f) return null
+    return withSvgStyles(f.el, async () => {
+      const url = await toSvg(f.el, { ...options(f, false, 1), fontEmbedCSS: '' })
+      return { svg: decodeURIComponent(url.slice(url.indexOf(',') + 1)), w: f.w, h: f.h, text: f.el.textContent ?? '' }
+    })
+  }
+  return inLightTheme(take)
+}
+
+// Waits until the canvas shows a diagram that stays the same for two looks (a board loads late, and nodes are put in place a moment after).
+export async function waitForFrame(diagramId: string, timeoutMs = 3000, minMs = 350): Promise<boolean> {
+  const start = Date.now()
+  let last = ''
+  while (Date.now() - start < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 120))
+    // The canvas of that diagram (the stage names the diagram it shows), not the one before it.
+    const f = document.querySelector(`.stage[data-diagram="${CSS.escape(diagramId)}"] .react-flow`) ? measure() : null
+    const key = f ? `${f.w}x${f.h}:${document.querySelectorAll('.react-flow__node').length}` : ''
+    if (f && key === last && Date.now() - start >= minMs) return true
+    last = key
+  }
+  return false
+}
+
+async function draw(f: Frame, format: ImageFormat, opts: { transparent?: boolean; scale?: number; light?: boolean; title?: string }): Promise<Blob> {
   const ratio = ratioFor(f, opts.scale ?? 2)
+  if (format === 'html') {
+    const url = await toSvg(f.el, options(f, false, 1))
+    const svg = decodeURIComponent(url.slice(url.indexOf(',') + 1))
+    return new Blob([htmlOfSvg(svg, opts.title ?? '', f.background ?? '#ffffff', document.documentElement.lang || 'en')], { type: 'text/html' })
+  }
   if (format === 'svg') {
     const url = await toSvg(f.el, options(f, !!opts.transparent, 1))
     return new Blob([decodeURIComponent(url.slice(url.indexOf(',') + 1))], { type: 'image/svg+xml' })
@@ -155,6 +188,54 @@ async function draw(f: Frame, format: ImageFormat, opts: { transparent?: boolean
   }
   const canvas = await toCanvas(f.el, options(f, false, ratioFor(f, 2)))
   return pdfOfJpeg(bytesOf(canvas.toDataURL('image/jpeg', 0.95)), canvas.width, canvas.height, f.w * 0.75, f.h * 0.75)
+}
+
+const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+const base64Utf8 = (s: string) => {
+  const bytes = new TextEncoder().encode(s)
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+
+// One HTML file that shows the diagram (the SVG, embedded as an image so that its styles cannot touch the page) and opens by itself in any browser:
+// it fits the window at first, and can be zoomed (the buttons, Ctrl + the wheel, a pinch) and scrolled.
+export function htmlOfSvg(svg: string, title: string, background: string, lang: string): string {
+  const name = escapeHtml(title || 'diagram')
+  return `<!doctype html>
+<html lang="${escapeHtml(lang)}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${name}</title>
+<style>
+html, body { margin: 0; height: 100%; background: ${escapeHtml(background)}; }
+#v { position: fixed; inset: 0; overflow: auto; }
+#v img { display: block; margin: 0 auto; max-width: none; }
+#z { position: fixed; right: 12px; bottom: 12px; display: flex; gap: 4px; font: 14px system-ui, sans-serif; }
+#z button { min-width: 36px; height: 36px; padding: 0 8px; border: 1px solid #8886; border-radius: 6px; background: #fffd; color: #222; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="v"><img id="i" alt="${name}" src="data:image/svg+xml;base64,${base64Utf8(svg)}"></div>
+<div id="z"><button id="o" aria-label="-">&minus;</button><button id="f" aria-label="fit">&#x2922;</button><button id="r" aria-label="100%">100%</button><button id="p" aria-label="+">+</button></div>
+<script>
+(function () {
+  var v = document.getElementById('v'), i = document.getElementById('i'), k = 1
+  function set(n) { k = Math.max(0.05, Math.min(8, n)); i.style.width = i.naturalWidth * k + 'px'; i.style.height = i.naturalHeight * k + 'px' }
+  function fit() { set(Math.min(1, (v.clientWidth - 24) / i.naturalWidth, (v.clientHeight - 24) / i.naturalHeight)) }
+  function go() { fit() }
+  if (i.complete && i.naturalWidth) go(); else i.addEventListener('load', go)
+  document.getElementById('o').onclick = function () { set(k / 1.25) }
+  document.getElementById('p').onclick = function () { set(k * 1.25) }
+  document.getElementById('r').onclick = function () { set(1) }
+  document.getElementById('f').onclick = fit
+  v.addEventListener('wheel', function (e) { if (e.ctrlKey || e.metaKey) { e.preventDefault(); set(k * (e.deltaY < 0 ? 1.1 : 1 / 1.1)) } }, { passive: false })
+})()
+</script>
+</body>
+</html>
+`
 }
 
 // A minimal single-page PDF whose page is `pageW` x `pageH` points and shows the JPEG (pixel size imgW x imgH) across all of it.
