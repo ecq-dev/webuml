@@ -32,7 +32,7 @@ import { TIDIERS } from './tidyKinds'
 // Order here is the order of the "new diagram" menu. Adding a kind = one module + one line.
 // The kinds whose boxes can be put in order get the header's tidy button (the list is ./tidyKinds).
 const TIDY = new Set(Object.keys(TIDIERS))
-const RAW_KINDS: DiagramKind[] = [erKind, classKind, objectKind, packageKind, componentKind, compositeKind, deploymentKind, profileKind, usecaseKind, activityKind, stateKind, sequenceKind, communicationKind, overviewKind, timingKind, requirementKind, bddKind, ibdKind, parametricKind, sysmlRequirementKind, sysmlStructureKind, sysmlInterconnectKind, sysmlActionKind, sysmlStateKind, flowchartKind, screenflowKind, wireframeKind, gitbranchKind, gitgraphKind, networkKind, mindmapKind, tasklistKind]
+const RAW_KINDS: DiagramKind[] = [erKind, classKind, objectKind, packageKind, componentKind, compositeKind, deploymentKind, profileKind, usecaseKind, activityKind, stateKind, sequenceKind, communicationKind, overviewKind, timingKind, requirementKind, bddKind, ibdKind, parametricKind, sysmlRequirementKind, sysmlStructureKind, sysmlInterconnectKind, sysmlActionKind, sysmlStateKind, flowchartKind, screenflowKind, wireframeKind, gitbranchKind, gitgraphKind, networkKind, tasklistKind, mindmapKind]
 export const KIND_LIST: DiagramKind[] = RAW_KINDS.map((k) => (TIDY.has(k.type) && !k.HeaderTools ? { ...k, HeaderTools: TidyHeader } : k))
 export const KINDS = Object.fromEntries(KIND_LIST.map((k) => [k.type, k])) as Record<DiagramType, DiagramKind>
 export const kindOf = (d: Pick<Diagram, 'type'>) => KINDS[d.type]
@@ -47,7 +47,6 @@ const FAMILIES: { id: string; label: string; groups: { id: DiagramGroup | 'sysml
       { id: 'data', label: tr('データ') },
       { id: 'flow', label: tr('流れ') },
       { id: 'system', label: tr('システム') },
-      { id: 'other', label: tr('発想') },
       { id: 'task', label: tr('タスク') },
     ],
   },
@@ -55,9 +54,8 @@ const FAMILIES: { id: string; label: string; groups: { id: DiagramGroup | 'sysml
     id: 'uml',
     label: 'UML',
     groups: [
-      { id: 'structure', label: tr('構造') },
       { id: 'behavior', label: tr('振る舞い') },
-      { id: 'interaction', label: tr('相互作用') },
+      { id: 'structure', label: tr('構造') },
     ],
   },
   {
@@ -79,7 +77,9 @@ const FAMILIES: { id: string; label: string; groups: { id: DiagramGroup | 'sysml
     ],
   },
 ]
-export const KIND_FAMILIES = FAMILIES.map((f) => ({
+// SysML v2 is hidden from the list of kinds for now (its diagrams and code stay; set to false to show it again).
+const HIDE_SYSML_V2 = true
+export const KIND_FAMILIES = FAMILIES.filter((f) => !(HIDE_SYSML_V2 && f.id === 'sysml')).map((f) => ({
   ...f,
   groups: f.groups.map((g) => ({ ...g, kinds: [...KIND_LIST.filter((k) => k.group === g.id), ...(g.shared ?? []).map((t) => KINDS[t])] })).filter((g) => g.kinds.length),
 })).filter((f) => f.groups.length)

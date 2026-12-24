@@ -86,7 +86,8 @@ export function activations(messages: SequenceMessage[], spans: BarSpan[] = []):
   })
   // Without a return, a bar lasts while the participant goes on sending; an outer one covers the sub-processes inside it.
   for (const b of [...bars].reverse()) {
-    if (b.closed) continue
+    // A message to itself holds only its own loop: what the participant sends next starts from the lifeline, not from this bar.
+    if (b.closed || b.caller === b.participant) continue
     let k = b.start + 1
     while (k < messages.length && messages[k].from === b.participant) k++
     b.end = Math.max(b.end, k - 1)

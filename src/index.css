@@ -2774,6 +2774,10 @@ textarea.flow {
 .seq-label {
   white-space: nowrap;
 }
+/* The base rule above pads a line's label by 6px: that made it as tall as the space between two messages and it covered the arrow above. */
+.uc-link-label.seq-label[data-edge] {
+  padding: 2px 6px;
+}
 
 /* ---- deployment diagram ---- */
 .dep {

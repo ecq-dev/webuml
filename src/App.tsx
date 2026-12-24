@@ -3,7 +3,8 @@ import { forText, inDialog, isTyping } from './board/keys'
 import { HelpDialog } from './HelpDialog'
 import { shortcutOf } from './shortcuts'
 import { type Viewport } from '@xyflow/react'
-import { getLastId, getProject, listProjects, putProject, setLastId } from './db'
+import { getLastId, getProject, projectIndex, putProject, setLastId } from './db'
+import { beginBoot, BOOT_OK_AFTER, endBoot } from './boot'
 import { ChatPane } from './ai/ChatPane'
 import { ConflictDialog, ServerDialog } from './sync/ServerDialog'
 import { getPending, getServer } from './sync/store'
@@ -79,6 +80,7 @@ function Editor() {
   const { project, commit, live } = h
   const [ready, setReady] = useState(false)
   const [storageError, setStorageError] = useState('')
+  const [bootNote, setBootNote] = useState('')
   const [saveState, setSaveState] = useState('')
   const [ui, setUi] = useState<Ui>({ open: [], active: null })
   const [firstPick, setFirstPick] = useState(false)
@@ -176,24 +178,37 @@ function Editor() {
   )
 
   const booted = useRef(false)
+  const bootShown = useRef(false)
   useEffect(() => {
     if (booted.current) return
     booted.current = true
     ;(async () => {
       try {
-        let all = await listProjects()
-        if (!all.length) {
-          const s = sampleProject()
-          await putProject(s)
-          all = [s]
+        // Only the project to open is read (not all of them). After a start that did not finish, none is opened by itself.
+        const boot = beginBoot()
+        if (boot.safe) {
+          setBootNote(tr('前回、プロジェクトを開く途中で止まったため、自動では開いていません。下の一覧から、開くプロジェクトを選んでください。'))
+          load(sampleProject())
+          setDialog('project')
+        } else {
+          const lastId = getLastId()
+          let first = lastId ? await getProject(lastId) : undefined
+          if (!first) {
+            const index = await projectIndex()
+            if (!index.count) {
+              first = sampleProject()
+              await putProject(first)
+            } else first = index.newest ? await getProject(index.newest) : undefined
+          }
+          load(first ?? sampleProject())
+          setTimeout(endBoot, BOOT_OK_AFTER)
         }
-        const lastId = getLastId()
-        const last = lastId ? await getProject(lastId) : undefined
-        load(last ?? all.sort((a, b) => b.updatedAt - a.updatedAt)[0])
       } catch {
         setStorageError(tr('このブラウザでは保存領域(IndexedDB)が使えません。編集内容は閉じると消えます。'))
         load(sampleProject())
+        endBoot()
       }
+      bootShown.current = true
       setReady(true)
     })()
   }, [load])
@@ -232,7 +247,12 @@ function Editor() {
   }, [storageError])
 
   useEffect(() => {
-    const onHide = () => document.visibilityState === 'hidden' && flush().catch(() => {})
+    const onHide = () => {
+      if (document.visibilityState !== 'hidden') return
+      // Put away after the project was shown: that start is over.
+      if (bootShown.current) endBoot()
+      flush().catch(() => {})
+    }
     document.addEventListener('visibilitychange', onHide)
     return () => document.removeEventListener('visibilitychange', onHide)
   }, [flush])
@@ -523,6 +543,11 @@ function Editor() {
   return (
     <div className="app">
       {storageError && <div className="warn">{storageError}</div>}
+      {bootNote && (
+        <div className="warn" onClick={() => setBootNote('')}>
+          {bootNote}
+        </div>
+      )}
       {fileError && (
         <div className="warn" role="alert">
           {fileError}

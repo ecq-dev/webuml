@@ -55,6 +55,39 @@ describe('the other diagrams are written from the AI', () => {
     expect(d.nodes.map((n) => n.kind).sort()).toEqual(['connector', 'loopEnd', 'loopStart', 'preparation'])
   })
 
+  it('gitgraph_apply: branches, commits in order, tags, and merge lines; written again it keeps ids', () => {
+    const input = {
+      diagram: 'D',
+      branches: ['main', 'feature/login'],
+      commits: [
+        { name: '初期化', branch: 'main', tag: 'v0.1' },
+        { name: 'ログイン追加', branch: 'feature/login' },
+        { name: 'ログイン完成', branch: 'feature/login' },
+        { name: 'マージ', branch: 'main' },
+      ],
+      links: [
+        { from: '初期化', to: 'ログイン追加', type: 'branch' },
+        { from: 'ログイン完成', to: 'マージ', type: 'merge', label: '--no-ff' },
+      ],
+    }
+    const a = runTool(make('gitgraph'), 'gitgraph_apply', input)
+    expect(a.isError).toBeUndefined()
+    const d = a.project.diagrams.at(-1) as any
+    expect(d.nodes.filter((n: any) => n.kind === 'lane')).toHaveLength(2)
+    const xs = ['初期化', 'ログイン追加', 'ログイン完成', 'マージ'].map((n) => d.nodes.find((x: any) => x.name === n).x)
+    expect(xs).toEqual([...xs].sort((p, q) => p - q))
+    const lane = d.nodes.find((n: any) => n.name === 'feature/login')
+    const c1 = d.nodes.find((n: any) => n.name === 'ログイン追加')
+    expect(c1.y).toBeGreaterThan(lane.y)
+    expect(c1.y).toBeLessThan(lane.y + lane.h)
+    // joined on a branch (1), tag (1), branch point (1), merge (1) and the line between the two commits of the feature branch (1)
+    expect(d.links.map((l: any) => l.type).sort()).toEqual(['branch', 'merge', 'merge', 'merge', 'tagged'])
+    const id = c1.id
+    const b = runTool(a.project, 'gitgraph_apply', input)
+    expect((b.project.diagrams.at(-1) as any).nodes.find((n: any) => n.name === 'ログイン追加').id).toBe(id)
+    expect(runTool(a.project, 'gitgraph_apply', { diagram: 'D', branches: ['main'], commits: [{ name: 'x', branch: 'dev' }] }).isError).toBe(true)
+    expect(runTool(a.project, 'gitgraph_apply', { diagram: 'D', branches: ['main'], commits: [{ name: 'x', branch: 'main' }, { name: 'X', branch: 'main' }] }).isError).toBe(true)
+  })
   it('timing_apply: markers are added, found again by label, and stretch the axis', () => {
     const p = make('timing')
     const a = runTool(p, 'timing_apply', { diagram: 'D', lines: [{ name: 'A' }], markers: [{ at: 14, label: '締切' }] })

@@ -15,6 +15,7 @@ import { mindmapApply } from './mindmap'
 import { activityApply, sequenceApply, stateApply, usecaseApply } from './uml'
 import type { PluginPackage } from '../plugins/types'
 import { uid } from '../util'
+import { gitgraphApply } from './gitgraph'
 import type { ClassDiagram, ClassKind, ClassRelType, Column, Diagram, EndKind, Entity, ErDiagram, FkAction, ForeignKey, Project, UcDiagram, DeploymentDiagram, BoxDiagram, ComponentDiagram, MindmapDiagram, TimingDiagram } from '../types'
 import { FK_ACTIONS } from '../types'
 
@@ -59,7 +60,7 @@ const PURPOSE: Record<string, string> = {
 
 const BOX_TYPES = BOX_CONFIGS.map((c) => c.type as string)
 // The kinds of diagram the tools can fill.
-const WRITABLE = ['er', 'class', 'sequence', 'usecase', 'activity', 'state', 'deployment', 'component', 'timing', 'mindmap', ...BOX_TYPES]
+const WRITABLE = ['er', 'class', 'sequence', 'usecase', 'activity', 'state', 'deployment', 'component', 'timing', 'mindmap', 'gitgraph', ...BOX_TYPES]
 
 export const TOOLS: ToolDef[] = [
   {
@@ -361,6 +362,30 @@ export const TOOLS: ToolDef[] = [
         markers: { type: 'array', items: { type: 'object', properties: { at: { type: 'number' }, label: { type: 'string' }, dashed: { type: 'boolean' } }, required: ['at'] } },
       },
       required: ['diagram'],
+    },
+  },
+  {
+    name: 'gitgraph_apply',
+    description:
+      'Write a branch history diagram (Git graph): a horizontal line for each branch, a circle for each commit lying on its branch, and arrows for merges and branch points. It is written whole each time (read it first to change one): ' +
+      '`branches` top to bottom (main first), `commits` in the order they happened (left to right), each with its `branch`, a short unique `name` (the message) and an optional `tag` (a release such as v1.0). ' +
+      'Commits that follow each other on one branch are joined automatically. `links` are the other lines between commits by name: `branch` (the commit a new branch starts from -> the first commit of that branch) and `merge` (the last commit of a branch -> the commit that takes it in; write the method such as squash or --no-ff in `label`). ' +
+      'Branches and commits are laid out here. For the rules of branches (which branches exist, how they are used) draw a branch strategy diagram with box_apply instead.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        diagram: { type: 'string', description: 'Branch history diagram id or name' },
+        branches: { type: 'array', items: { type: 'string' }, description: 'Branch names, top to bottom' },
+        commits: {
+          type: 'array',
+          items: { type: 'object', properties: { name: { type: 'string', description: 'Short message, unique in the diagram' }, branch: { type: 'string' }, tag: { type: 'string', description: 'e.g. v1.0' } }, required: ['name', 'branch'] },
+        },
+        links: {
+          type: 'array',
+          items: { type: 'object', properties: { from: { type: 'string', description: 'Commit name' }, to: { type: 'string', description: 'Commit name' }, type: { type: 'string', enum: ['merge', 'branch'] }, label: { type: 'string' } }, required: ['from', 'to'] },
+        },
+      },
+      required: ['diagram', 'branches', 'commits'],
     },
   },
   {
@@ -723,7 +748,31 @@ function erApply(p: Project, input: Input): ToolResult {
   const fresh = next.entities.filter((e) => placed.has(e.id) && !have.has(e.id))
   const top = target.placements.length ? Math.max(...target.placements.map((x) => x.y)) + 340 : 40
   const placements = [...target.placements, ...fresh.map((e, i) => ({ entityId: e.id, x: 40 + (i % 3) * 340, y: top + Math.floor(i / 3) * 360 }))]
+  // A key may name its parent by the logical name (顧客) or another case: bring it to the physical name so that the line can be drawn.
+  const mine = new Set([...touched, ...added].map((n) => low(n)))
+  next = {
+    ...next,
+    entities: next.entities.map((e) =>
+      mine.has(low(e.physicalName)) && e.foreignKeys?.length
+        ? { ...e, foreignKeys: e.foreignKeys.map((k) => { const t = findTable(next.entities, { physical: k.ref.table, name: k.ref.table }); return t && t.physicalName !== k.ref.table ? { ...k, ref: { ...k.ref, table: t.physicalName } } : k }) }
+        : e,
+    ),
+  }
   next = syncKeys({ ...next, diagrams: next.diagrams.map((x) => (x.id === d.id ? { ...target, placements } : x)) })
+  // Keys of the tables written here that draw no line: say why, so that it is not reported as done.
+  const warnings: string[] = []
+  {
+    const dg = next.diagrams.find((x) => x.id === d.id) as ErDiagram
+    const here = new Set(dg.placements.map((x) => x.entityId))
+    for (const e of next.entities) {
+      if (!mine.has(low(e.physicalName))) continue
+      for (const k of e.foreignKeys ?? []) {
+        if (dg.relations.some((r) => r.fkId === k.id)) continue
+        const parent = next.entities.find((x) => x.id === k.ref.entityId)
+        warnings.push(`${e.physicalName} → ${k.ref.table}: no line drawn (${!parent ? `table "${k.ref.table}" does not exist: add it in tables with its physical name` : !here.has(parent.id) ? 'the parent table is not in this diagram' : 'unknown'})`)
+      }
+    }
+  }
   // Relation lines with their multiplicity (no key column): a line between the same two tables is changed, else one is added.
   const END_KINDS_OK: EndKind[] = ['one', 'zero-one', 'one-many', 'many']
   const placedHere = new Set((next.diagrams.find((x) => x.id === d.id) as ErDiagram).placements.map((x) => x.entityId))
@@ -754,7 +803,7 @@ function erApply(p: Project, input: Input): ToolResult {
   }
   next = { ...next, diagrams: next.diagrams.map((x) => (x.id === d.id ? ({ ...(x as ErDiagram), relations } as ErDiagram) : x)) }
   const lines = next.diagrams.find((x) => x.id === d.id) as ErDiagram
-  return { project: next, output: JSON.stringify({ ok: true, added, changed: touched, removed, relations_drawn: drawn, tables_in_diagram: lines.placements.length, relation_lines: lines.relations.length }) }
+  return { project: next, output: JSON.stringify({ ok: true, added, changed: touched, removed, relations_drawn: drawn, ...(warnings.length ? { warnings } : {}), tables_in_diagram: lines.placements.length, relation_lines: lines.relations.length }) }
 }
 
 // ---------- class ----------
@@ -949,6 +998,11 @@ export function runTool(p: Project, name: string, input: Input): ToolResult {
         const d = findDiagram(p, input.diagram)
         if (!d) return bad(p, 'no diagram with this id or name')
         return d.type === 'mindmap' ? mindmapApply(p, d as MindmapDiagram, input) : bad(p, 'this is not a mind map')
+      }
+      case 'gitgraph_apply': {
+        const d = findDiagram(p, input.diagram)
+        if (!d) return bad(p, 'no diagram with this id or name')
+        return d.type === 'gitgraph' ? gitgraphApply(p, d as BoxDiagram, input) : bad(p, 'this is not a branch history diagram')
       }
       case 'component_apply':
       case 'box_apply':

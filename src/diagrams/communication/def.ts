@@ -5,7 +5,7 @@ import { byX } from '../sequence/model'
 
 export const communicationConfig: BoxConfig = {
   type: 'communication',
-  group: 'interaction',
+  group: 'behavior',
   label: tr('コミュニケーション図'),
   description: tr('参加者のつながりと、番号つきのメッセージ'),
   icon: 'M3 7h7v5H3z M14 14h7v5h-7z M10 10l4 5 M13 8h5 M16 6l2 2-2 2',

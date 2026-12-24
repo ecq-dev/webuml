@@ -50,6 +50,22 @@ export const listProjects = async () => {
   const all = ((await (await dbp).getAll('projects')) as Record<string, any>[]).filter((raw) => !isFromNewerApp(raw)).map(migrate)
   return Promise.all(all.map(async (p) => joinDocs(p, await rowsOf(p.id))))
 }
+// Without loading the projects: how many there are and which was changed last (a start of the app must not read every project, only the one it opens).
+export const projectIndex = async (): Promise<{ count: number; newest?: string }> => {
+  let count = 0
+  let newest: { id: string; at: number } | undefined
+  let cur = await (await dbp).transaction('projects').store.openCursor()
+  while (cur) {
+    const raw = cur.value as Record<string, any>
+    if (!isFromNewerApp(raw)) {
+      count++
+      const at = typeof raw.updatedAt === 'number' ? raw.updatedAt : 0
+      if (!newest || at > newest.at) newest = { id: String(raw.id), at }
+    }
+    cur = await cur.continue()
+  }
+  return { count, newest: newest?.id }
+}
 export const getProject = async (id: string) => {
   const raw = await (await dbp).get('projects', id)
   return raw && !isFromNewerApp(raw) ? joinDocs(migrate(raw), await rowsOf(id)) : undefined

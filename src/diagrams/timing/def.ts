@@ -7,7 +7,7 @@ import { newTimingDiagram, normalizeTimingDiagram } from './model'
 // The timing diagram as data (no React): file format, summary and text exports. Its screens are added in ./index.ts.
 export const timingModel: DiagramModel<TimingDiagram> = {
   type: 'timing',
-  group: 'interaction',
+  group: 'behavior',
   label: tr('タイミング図'),
   description: tr('時間の流れに沿った状態の変化'),
   icon: 'M3 16h5V8h6v8h7 M3 20h18',

@@ -10,7 +10,7 @@ import { barAt, KIND_NAME, rowShifts, type Bar } from './model'
 
 // Distances on the lifelines: the first message lies GAP below the head, the next ones STEP apart.
 export const GAP = 36
-export const STEP = 32
+export const STEP = 40
 // Height of message `index` below the head (`shift` is the room the fragments add, see `rowShifts`).
 export const rowY = (index: number, shift?: number[]) => {
   if (!shift?.length) return GAP + index * STEP

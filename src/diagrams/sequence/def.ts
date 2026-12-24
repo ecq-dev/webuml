@@ -7,7 +7,7 @@ import { newSequenceDiagram, normalizeSequenceDiagram } from './model'
 // The sequence diagram as data (no React): file format, summary and text exports. Its screens are added in ./index.ts.
 export const sequenceModel: DiagramModel<SequenceDiagram> = {
   type: 'sequence',
-  group: 'interaction',
+  group: 'behavior',
   label: tr('シーケンス図'),
   description: tr('参加者どうしのメッセージのやり取り(時系列)'),
   icon: 'M5 4h5v4H5z M14 4h5v4h-5z M7.5 8v12 M16.5 8v12 M7.5 12h9 M16.5 16h-9',

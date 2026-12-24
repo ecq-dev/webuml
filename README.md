@@ -80,4 +80,4 @@ The server (sharing and sync) and the admin console are not part of this reposit
 - **Modifying the source code**: allowed for personal, non-commercial purposes only. Business use, commercial use and sale of modified versions are prohibited.
 - See [LICENSE](./LICENSE) for details. This is not open source.
 
-© 2026 ECQ.JP. All Rights Reserved.
+© 2026 ＥＣＱ合同会社. All Rights Reserved.

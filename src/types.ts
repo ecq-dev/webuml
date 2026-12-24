@@ -118,7 +118,7 @@ export interface Note {
 
 // Where a kind stands in the menu.
 export type DiagramGroup =
-  'data' | 'structure' | 'behavior' | 'interaction' | 'flow' | 'system' | 'sysml1-requirement' | 'sysml1-structure' | 'sysml-requirement' | 'sysml-structure' | 'sysml-behavior' | 'other' | 'task'
+  'data' | 'structure' | 'behavior' | 'flow' | 'system' | 'sysml1-requirement' | 'sysml1-structure' | 'sysml-requirement' | 'sysml-structure' | 'sysml-behavior' | 'other' | 'task'
 
 // A pointer to another diagram, or to an element in it (see diagrams/links.ts).
 export interface DiagramLink {

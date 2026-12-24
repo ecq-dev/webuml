@@ -49,6 +49,11 @@ type Quick = QuickAt<'entity' | 'column' | 'relation' | 'pane' | 'group' | 'note
 type EndMenu = { relationId: string; end: End; x: number; y: number } | null
 const PLUGIN_ICON = 'M10 4a2 2 0 114 0v2h4v4h2a2 2 0 110 4h-2v4h-4v-2a2 2 0 10-4 0v2H6v-4H4a2 2 0 110-4h2V6h4z'
 
+// From this many tables a diagram draws only what is on the screen; from LARGE_FROM it is not fitted whole when it is opened (a phone cannot hold every table at once).
+const VISIBLE_ONLY_FROM = 30
+const LARGE_FROM = 60
+const many = (d?: ErDiagram) => (d?.placements.length ?? 0) >= LARGE_FROM
+
 function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewports, apiRef }: BoardProps<ErDiagram>) {
   useSelectMode(prefs.selectMode)
   useTwoFingerNavigation(prefs.selectMode)
@@ -115,7 +120,12 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
     const t = setTimeout(() => {
       const vp = viewports.current[diagramId]
       if (vp) setViewport(vp)
-      else fitView({ padding: 0.25, maxZoom: 1 })
+      else if (many(diagram)) {
+        // A very large diagram is not shown whole at first (every table would be drawn at once): its top left corner is, and the whole comes with "fit".
+        const ps = diagram?.placements ?? []
+        const zoom = 0.6
+        setViewport({ x: 40 - Math.min(...ps.map((q) => q.x)) * zoom, y: 40 - Math.min(...ps.map((q) => q.y)) * zoom, zoom })
+      } else fitView({ padding: 0.25, maxZoom: 1 })
     }, 120)
     return () => clearTimeout(t)
     // eslint-disable-next-line
@@ -961,6 +971,7 @@ function ErBoardInner({ project, diagram, commit, live, checkpoint, prefs, viewp
     >
       <NoteTextProvider notes={diagram?.notes ?? []}>
         <ReactFlow
+          onlyRenderVisibleElements={(diagram?.placements.length ?? 0) >= VISIBLE_ONLY_FROM}
           nodes={allNodes}
           edges={allEdges}
           nodeTypes={nodeTypes}

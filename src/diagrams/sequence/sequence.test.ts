@@ -51,7 +51,11 @@ describe('activation bars', () => {
   })
   it('a message to itself puts a bar on its own lifeline, nested when it is already busy', () => {
     expect(on(activations(msgs([a, a])), a)).toEqual([[0, 0, 0]])
-    expect(on(activations(msgs([a, b], [b, b], [b, a, 'return'])), b)).toEqual([[0, 0, 2], [1, 1, 2]])
+    expect(on(activations(msgs([a, b], [b, b], [b, a, 'return'])), b)).toEqual([[0, 0, 2], [1, 1, 1]])
+    // What it sends afterwards starts from the lifeline, not from the bar of the message to itself.
+    const after = activations(msgs([a, a], [a, b]))
+    expect(on(after, a)).toEqual([[0, 0, 0]])
+    expect(barAt(after, a, 1)).toBeUndefined()
   })
   it('a call received while busy is a sub-process one level to the right', () => {
     const bars = activations(msgs([a, b], [b, c], [c, b, 'return'], [b, a, 'return']))

@@ -3,6 +3,7 @@ import { isFromNewerApp, migrate, newProject, SCHEMA } from '../project'
 import { sampleProject } from '../sample'
 import type { Project } from '../types'
 import { MODELS } from './models'
+import { KIND_FAMILIES } from './index'
 
 // What every diagram kind must do. A new kind is checked by these tests as soon as it is registered.
 const roundTrip = (p: Project) => migrate(JSON.parse(JSON.stringify(p)))
@@ -92,7 +93,8 @@ describe('the introduction pages', () => {
     expect(counts.length).toBeGreaterThan(0)
     // "ER diagrams and N-1 more" counts one less.
     // The task list is a list of the tasks, not a diagram that is drawn: it is not counted in the pages.
-    const drawn = MODELS.filter((m) => m.group !== 'task').length
+    // Only the kinds the new-diagram panel offers are counted (SysML v2 is hidden for now, see HIDE_SYSML_V2).
+    const drawn = new Set(KIND_FAMILIES.flatMap((f) => f.groups.flatMap((g) => g.kinds.map((k) => k.type))).filter((t) => t !== 'tasklist')).size
     for (const n of counts) expect([drawn, drawn - 1]).toContain(n)
   })
 })

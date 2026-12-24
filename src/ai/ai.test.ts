@@ -85,6 +85,15 @@ describe('tools', () => {
     const c = runTool(b.project, 'er_apply', { diagram: 'ER図1', remove_relations: [{ from: 'customers', to: 'orders' }] })
     expect(er(c.project).relations).toHaveLength(0)
   })
+  it('draws the line of a key that names its parent by the logical name, and warns when no line can be drawn', () => {
+    const t = (physical: string, name: string, fk?: Record<string, unknown>) => ({ physical, name, columns: [{ physical: 'id', pk: true }, { physical: 'ref_id' }], ...(fk ? { foreign_keys: [fk] } : {}) })
+    const a = runTool(base(), 'er_apply', { diagram: 'ER図1', tables: [t('customers', '顧客'), t('orders', '注文', { columns: ['ref_id'], ref_table: '顧客', ref_columns: ['id'] })] })
+    expect(er(a.project).relations).toHaveLength(1)
+    expect(JSON.parse(a.output).warnings).toBeUndefined()
+    const b = runTool(base(), 'er_apply', { diagram: 'ER図1', tables: [t('orders', '注文', { columns: ['ref_id'], ref_table: 'nothing', ref_columns: ['id'] })] })
+    expect(er(b.project).relations).toHaveLength(0)
+    expect(JSON.parse(b.output).warnings[0]).toContain('does not exist')
+  })
   it('refuses a relation between tables that are not in the diagram or with an unknown end', () => {
     expect(runTool(base(), 'er_apply', { diagram: 'ER図1', relations: [{ from: 'a', to: 'b', from_end: 'one', to_end: 'many' }] }).isError).toBe(true)
     const tables = [

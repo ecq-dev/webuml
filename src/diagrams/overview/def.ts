@@ -14,7 +14,7 @@ const preview = (p: Pick<Project, 'diagrams'>, n: BoxNode) => {
 
 export const overviewConfig: BoxConfig = {
   type: 'overview',
-  group: 'interaction',
+  group: 'behavior',
   label: tr('相互作用概要図'),
   description: tr('シーケンス図を、分岐のある流れの中に並べる'),
   icon: 'M12 3v3 M6 6h12v5H6z M12 11v2 M12 13l4 3-4 3-4-3z',

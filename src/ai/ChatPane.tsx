@@ -24,6 +24,7 @@ const TOOL_LABEL: Record<string, () => string> = {
   usecase_apply: () => tr('ユースケース図を更新'),
   activity_apply: () => tr('アクティビティ図を更新'),
   state_apply: () => tr('状態遷移図を更新'),
+  gitgraph_apply: () => tr('ブランチ履歴図を更新'),
   propose_plugin: () => tr('プラグインを提案'),
 }
 

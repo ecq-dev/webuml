@@ -78,4 +78,4 @@ npm run build      # 本番ビルド(dist/)
 - ソースコードの改修(改造): 個人・非営利目的に限り可能です。改修したものの業務利用・商用利用・販売は禁止です。
 - 詳細は [LICENSE](./LICENSE) を参照してください。オープンソースではありません。
 
-© 2026 ECQ.JP. All Rights Reserved.
+© 2026 ＥＣＱ合同会社. All Rights Reserved.
