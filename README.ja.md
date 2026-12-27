@@ -15,7 +15,7 @@ AIをフル活用した開発は、中身がブラックボックスになりが
 
 ER図・クラス図・シーケンス図・マインドマップなど、**26種類の図**を描けます。
 
-- **使う(インストール不要)**: https://www.ecq.jp/webuml/app/(PWAとしてインストールも可能)
+- **使う(インストール不要)**: https://www.ecq.jp/webuml/app/ (PWAとしてインストールも可能)
 - **紹介ページ**: https://www.ecq.jp/webuml/
 - **紹介動画(約2分)**: https://youtu.be/hFv5ze-4dC0
 - **AIの設定**: https://www.ecq.jp/webuml/ai-setup.html
